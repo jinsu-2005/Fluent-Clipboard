@@ -59,7 +59,9 @@ fn main() {
     let pipe_close = pipe.clone();
     let close_timer = Timer::default();
     close_timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-        if let Ok(resp) = ipc::send_command(&pipe_close, "UI_SHOULD_CLOSE", Duration::from_millis(500)) {
+        if let Ok(resp) =
+            ipc::send_command(&pipe_close, "UI_SHOULD_CLOSE", Duration::from_millis(500))
+        {
             if resp == "YES" {
                 let _ = slint::quit_event_loop();
             }

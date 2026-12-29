@@ -20,7 +20,9 @@ use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, PostMessageW, HWND_MESSAGE, WM_CLOSE};
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowExW, PostMessageW, HWND_MESSAGE, WM_CLOSE,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct TimedSample {
@@ -80,7 +82,8 @@ fn push_synthetic_clipboard_text(text: &str) {
                         wide.len() * 2,
                     );
                     let _ = GlobalUnlock(hmem);
-                    let _ = SetClipboardData(13u32, Some(windows::Win32::Foundation::HANDLE(hmem.0)));
+                    let _ =
+                        SetClipboardData(13u32, Some(windows::Win32::Foundation::HANDLE(hmem.0)));
                 }
             }
             let _ = CloseClipboard();
@@ -155,7 +158,9 @@ fn main() -> Result<(), String> {
     let thumb_dir = work_dir.join("thumbs");
     let master_db = work_dir.join("master_10k.db");
 
-    println!("[Stage 2] Verifying SQLite FTS5 & seeding 10,000 history entries + 100 PNG thumbnails...");
+    println!(
+        "[Stage 2] Verifying SQLite FTS5 & seeding 10,000 history entries + 100 PNG thumbnails..."
+    );
     let fts5_ok = verify_sqlite_fts5(&master_db)?;
     assert!(fts5_ok, "FTS5 must be compiled and enabled!");
     seed_stage2_dataset(&master_db, &thumb_dir, 10_000, 100)?;
@@ -199,7 +204,9 @@ fn main() -> Result<(), String> {
 
     let mut renderer_comparisons = Vec::new();
     for backend in ["winit-software", "winit-skia-software", "winit-skia"] {
-        println!("[Stage 2] Benchmarking Slint renderer `{backend}` with 10,000 items & thumbnails...");
+        println!(
+            "[Stage 2] Benchmarking Slint renderer `{backend}` with 10,000 items & thumbnails..."
+        );
         let mut daemon = Command::new(&arch_b_daemon_exe)
             .arg("--db")
             .arg(&db_b)
@@ -318,7 +325,11 @@ fn main() -> Result<(), String> {
         post_close_secs
     );
     let mut timeline = Vec::new();
-    let step_secs = if post_close_secs >= 60 { 60 } else { 5.max(post_close_secs / 4) };
+    let step_secs = if post_close_secs >= 60 {
+        60
+    } else {
+        5.max(post_close_secs / 4)
+    };
     let start_post = Instant::now();
 
     // Inject 3 real clipboard changes right at start of Phase 3 to prove active monitoring works on both
@@ -403,6 +414,9 @@ fn main() -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
 
-    println!("[Stage 2] Experiment complete! Saved raw report to {}", json_path.display());
+    println!(
+        "[Stage 2] Experiment complete! Saved raw report to {}",
+        json_path.display()
+    );
     Ok(())
 }

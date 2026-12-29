@@ -29,26 +29,34 @@ pub struct DecodedImage {
 }
 
 pub fn parse_utf16le_bytes(raw: &[u8], max_bytes: usize) -> Option<String> {
-    let capped_len = raw.len().min(max_bytes) & !1usize;
-    if capped_len == 0 {
+    let capped = &raw[..(raw.len().min(max_bytes) & !1usize)];
+    if capped.is_empty() {
         return None;
     }
-    let mut units = Vec::with_capacity(capped_len / 2);
-    for chunk in raw[..capped_len].chunks_exact(2) {
-        let u = u16::from_le_bytes([chunk[0], chunk[1]]);
-        if u == 0 {
-            break;
-        }
-        units.push(u);
-    }
-    if units.is_empty() {
+    let nul_pos = capped
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .position(|c| *c == [0, 0])
+        .map(|i| i * 2)
+        .unwrap_or(capped.len());
+    let valid_slice = &capped[..nul_pos];
+    if valid_slice.is_empty() {
         return None;
     }
-    let s = String::from_utf16_lossy(&units);
-    if s.is_empty() {
+    let iter = valid_slice
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&c| u16::from_le_bytes(c));
+    let mut out = String::with_capacity(valid_slice.len() / 2);
+    for ch in char::decode_utf16(iter) {
+        out.push(ch.unwrap_or(char::REPLACEMENT_CHARACTER));
+    }
+    if out.is_empty() {
         None
     } else {
-        Some(s)
+        Some(out)
     }
 }
 
@@ -141,7 +149,8 @@ pub fn build_cf_html(fragment: &str, source_url: Option<&str>) -> Vec<u8> {
 
 pub fn classify_text(text: &str, _source_url: Option<&str>) -> (ContentCategory, String, String) {
     let trimmed = text.trim();
-    let is_single_line = !trimmed.contains('\n') && !trimmed.contains('\r') && !trimmed.contains(' ');
+    let is_single_line =
+        !trimmed.contains('\n') && !trimmed.contains('\r') && !trimmed.contains(' ');
     let is_url = is_single_line
         && (trimmed.starts_with("https://") || trimmed.starts_with("http://"))
         && trimmed.len() > 10;
@@ -198,7 +207,12 @@ pub fn decode_png_bytes(raw: &[u8], max_bytes: usize) -> Result<DecodedImage, St
     let (w, h) = reader
         .into_dimensions()
         .map_err(|e| format!("PNG header error: {e}"))?;
-    if w == 0 || h == 0 || w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM || (w as u64) * (h as u64) > MAX_IMAGE_PIXELS {
+    if w == 0
+        || h == 0
+        || w > MAX_IMAGE_DIM
+        || h > MAX_IMAGE_DIM
+        || (w as u64) * (h as u64) > MAX_IMAGE_PIXELS
+    {
         return Err(format!("PNG dimensions {w}x{h} out of safety bounds"));
     }
     let decoded = image::load_from_memory_with_format(raw, image::ImageFormat::Png)
@@ -309,7 +323,11 @@ pub fn decode_dib_bytes(raw: &[u8], max_bytes: usize) -> Result<DecodedImage, St
     let mut r_mask = 0x00FF_0000u32;
     let mut g_mask = 0x0000_FF00u32;
     let mut b_mask = 0x0000_00FFu32;
-    let mut a_mask = if bit_count == 32 { 0xFF00_0000u32 } else { 0u32 };
+    let mut a_mask = if bit_count == 32 {
+        0xFF00_0000u32
+    } else {
+        0u32
+    };
     let mut pixel_offset = header_size;
 
     if compression == 3 || compression == 6 {
@@ -363,7 +381,7 @@ pub fn decode_dib_bytes(raw: &[u8], max_bytes: usize) -> Result<DecodedImage, St
     let row_bits = (width as usize)
         .checked_mul(bit_count as usize)
         .ok_or("DIB stride overflow")?;
-    let stride = ((row_bits + 31) / 32) * 4;
+    let stride = row_bits.div_ceil(32) * 4;
     let needed = pixel_offset
         .checked_add(stride.saturating_mul(height as usize))
         .ok_or("DIB size overflow")?;
@@ -380,7 +398,8 @@ pub fn decode_dib_bytes(raw: &[u8], max_bytes: usize) -> Result<DecodedImage, St
 
     for y in 0..height {
         let src_row_idx = if top_down { y } else { height - 1 - y } as usize;
-        let row = &raw[pixel_offset + src_row_idx * stride..pixel_offset + (src_row_idx + 1) * stride];
+        let row =
+            &raw[pixel_offset + src_row_idx * stride..pixel_offset + (src_row_idx + 1) * stride];
 
         for x in 0..width {
             let xi = x as usize;
@@ -436,7 +455,11 @@ pub fn decode_dib_bytes(raw: &[u8], max_bytes: usize) -> Result<DecodedImage, St
                         8 => row[xi] as usize,
                         4 => {
                             let byte = row[xi / 2];
-                            (if xi % 2 == 0 { byte >> 4 } else { byte & 0x0F }) as usize
+                            (if xi.is_multiple_of(2) {
+                                byte >> 4
+                            } else {
+                                byte & 0x0F
+                            }) as usize
                         }
                         _ => ((row[xi / 8] >> (7 - (xi % 8))) & 1) as usize,
                     };
@@ -509,8 +532,8 @@ pub fn parse_cf_hdrop(raw: &[u8], max_files: usize) -> Result<Vec<PathBuf>, Stri
 
     if f_wide {
         let mut cur = Vec::new();
-        for chunk in body.chunks_exact(2) {
-            let u = u16::from_le_bytes([chunk[0], chunk[1]]);
+        for &chunk in body.as_chunks::<2>().0 {
+            let u = u16::from_le_bytes(chunk);
             if u == 0 {
                 if cur.is_empty() {
                     break; // Double NUL
@@ -601,7 +624,12 @@ pub fn inspect_file_entries(paths: &[PathBuf]) -> (ContentCategory, Vec<Captured
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                     .map(|d| d.as_millis() as i64)
                     .unwrap_or(0);
-                (true, m.is_dir(), if m.is_dir() { 0 } else { m.len() }, mtime)
+                (
+                    true,
+                    m.is_dir(),
+                    if m.is_dir() { 0 } else { m.len() },
+                    mtime,
+                )
             }
             Err(_) => (false, false, 0, 0),
         };
@@ -712,7 +740,9 @@ mod tests {
         let decoded = decode_dib_bytes(&dib, 1024 * 1024).expect("should decode 32-bit DIB");
         assert_eq!(decoded.width, 4);
         assert_eq!(decoded.height, 4);
-        let check_img = image::load_from_memory(&decoded.png_bytes).unwrap().to_rgba8();
+        let check_img = image::load_from_memory(&decoded.png_bytes)
+            .unwrap()
+            .to_rgba8();
         assert_eq!(check_img.get_pixel(0, 0).0, [0xFF, 0x80, 0x40, 0xFF]);
 
         let rebuilt_dib = encode_png_to_cf_dib(&decoded.png_bytes).expect("encode to DIB");

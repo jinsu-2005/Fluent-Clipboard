@@ -26,8 +26,7 @@ use windows::Win32::System::DataExchange::{
 };
 use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
@@ -203,6 +202,32 @@ fn copy_clipboard_hglobal(cf: u32, max_bytes: usize) -> Option<Vec<u8>> {
         let bytes = std::slice::from_raw_parts(ptr.cast::<u8>(), copy_len).to_vec();
         let _ = GlobalUnlock(hglobal);
         Some(bytes)
+    }
+}
+
+/// Streams `CF_UNICODETEXT` directly from the locked clipboard `HGLOBAL` into UTF-8 `String`
+/// without allocating an intermediate multi-megabyte raw UTF-16 `Vec<u8>`.
+fn read_clipboard_utf16_direct(cf: u32, max_bytes: usize) -> Option<String> {
+    // SAFETY: Caller holds ClipboardGuard (OpenClipboard). Returned handle belongs to OS clipboard.
+    unsafe {
+        let handle = GetClipboardData(cf).ok()?;
+        if handle.is_invalid() || handle.0.is_null() {
+            return None;
+        }
+        let hglobal = HGLOBAL(handle.0);
+        let size = GlobalSize(hglobal);
+        if size < 2 {
+            return None;
+        }
+        let slice_len = size.min(max_bytes);
+        let ptr = GlobalLock(hglobal);
+        if ptr.is_null() {
+            return None;
+        }
+        let slice = std::slice::from_raw_parts(ptr.cast::<u8>(), slice_len);
+        let decoded = parse_utf16le_bytes(slice, max_bytes);
+        let _ = GlobalUnlock(hglobal);
+        decoded
     }
 }
 
@@ -494,12 +519,12 @@ pub fn capture_from_system_clipboard(
         || available.contains(&CF_OEMTEXT_ID);
 
     if has_text_fmt {
-        let raw_utf16 = if available.contains(&CF_UNICODETEXT_ID) {
-            copy_clipboard_hglobal(CF_UNICODETEXT_ID, policy.max_text_bytes)
+        let decoded_utf16 = if available.contains(&CF_UNICODETEXT_ID) {
+            read_clipboard_utf16_direct(CF_UNICODETEXT_ID, policy.max_text_bytes)
         } else {
             None
         };
-        let raw_ansi = if raw_utf16.is_none() {
+        let raw_ansi = if decoded_utf16.is_none() {
             copy_clipboard_hglobal(
                 if available.contains(&CF_TEXT_ID) {
                     CF_TEXT_ID
@@ -525,14 +550,12 @@ pub fn capture_from_system_clipboard(
         // Release clipboard lock BEFORE parsing, hashing, or secret scanning!
         drop(guard);
 
-        let decoded_text = raw_utf16
-            .as_deref()
-            .and_then(|b| parse_utf16le_bytes(b, policy.max_text_bytes))
-            .or_else(|| {
-                raw_ansi
-                    .as_deref()
-                    .and_then(|b| parse_ansi_bytes(b, policy.max_text_bytes))
-            });
+        let decoded_text = decoded_utf16.or_else(|| {
+            raw_ansi
+                .as_deref()
+                .and_then(|b| parse_ansi_bytes(b, policy.max_text_bytes))
+        });
+        drop(raw_ansi);
 
         if let Some(text) = decoded_text {
             let is_sensitive = policy.detect_sensitive_patterns && detect_sensitive_text(&text);
@@ -560,8 +583,14 @@ pub fn capture_from_system_clipboard(
             hasher.update(text.as_bytes());
             let content_hash = hasher.finalize().to_hex().to_string();
 
+            let search_body: String = if is_sensitive {
+                String::new()
+            } else {
+                text.chars().take(16_384).collect()
+            };
+
             let mut representations = Vec::with_capacity(3);
-            let utf8_bytes = text.as_bytes().to_vec();
+            let utf8_bytes = text.into_bytes();
             let mut total_bytes = utf8_bytes.len() as u64;
             representations.push(CapturedRepresentation {
                 kind: FormatKind::UnicodeText,
@@ -587,12 +616,6 @@ pub fn capture_from_system_clipboard(
                     thumb_png: None,
                 });
             }
-
-            let search_body: String = if is_sensitive {
-                String::new()
-            } else {
-                text.chars().take(16_384).collect()
-            };
 
             tracker.last_captured_seq = seq;
             return CaptureOutcome::Captured(Box::new(CapturedClip {
@@ -659,11 +682,12 @@ pub fn capture_from_system_clipboard(
             None
         };
 
-        let bmp_fallback = if raw_png.is_none() && raw_dib.is_none() && available.contains(&CF_BITMAP_ID) {
-            decode_cf_bitmap_fallback(policy.max_image_bytes).ok()
-        } else {
-            None
-        };
+        let bmp_fallback =
+            if raw_png.is_none() && raw_dib.is_none() && available.contains(&CF_BITMAP_ID) {
+                decode_cf_bitmap_fallback(policy.max_image_bytes).ok()
+            } else {
+                None
+            };
 
         // Release clipboard lock BEFORE running PNG compression & thumbnail scaling!
         drop(guard);
@@ -836,8 +860,10 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let mut tracker = CaptureTracker::default();
-        let mut policy = PrivacyConfig::default();
-        policy.monitoring_enabled = true;
+        let policy = PrivacyConfig {
+            monitoring_enabled: true,
+            ..Default::default()
+        };
 
         let rf = registered_formats();
         let plain = "ClipVault Rich Logical Item தமிழ்";
@@ -898,15 +924,17 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let mut tracker = CaptureTracker::default();
-        let mut policy = PrivacyConfig::default();
-        policy.monitoring_enabled = true;
+        let policy = PrivacyConfig {
+            monitoring_enabled: true,
+            ..Default::default()
+        };
 
         let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_live_hdrop");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let vid = dir.join("recording_4k.mp4");
         std::fs::write(&vid, b"0000ftypisom").unwrap();
-        let hdrop = build_cf_hdrop(&[vid.clone()]);
+        let hdrop = build_cf_hdrop(std::slice::from_ref(&vid));
 
         unsafe {
             let _cg = ClipboardGuard::open_with_backoff(None).unwrap();
@@ -933,8 +961,10 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let mut tracker = CaptureTracker::default();
-        let mut policy = PrivacyConfig::default();
-        policy.monitoring_enabled = true;
+        let policy = PrivacyConfig {
+            monitoring_enabled: true,
+            ..Default::default()
+        };
 
         let mut dib = Vec::new();
         dib.extend_from_slice(&40u32.to_le_bytes());

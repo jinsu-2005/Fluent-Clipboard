@@ -13,7 +13,7 @@ use std::os::windows::io::FromRawHandle;
 use std::time::{Duration, Instant};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE,
+    CloseHandle, GetLastError, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE,
 };
 use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
 use windows::Win32::System::Pipes::{
@@ -183,7 +183,9 @@ pub fn parse_and_validate_shortcut(spec: &str) -> Result<ParsedHotkey, String> {
             "WIN" | "SUPER" | "META" => win = true,
             other => {
                 if key_token.is_some() {
-                    return Err(format!("Shortcut '{spec}' specifies multiple non-modifier keys"));
+                    return Err(format!(
+                        "Shortcut '{spec}' specifies multiple non-modifier keys"
+                    ));
                 }
                 key_token = Some(other.to_string());
             }
@@ -193,12 +195,19 @@ pub fn parse_and_validate_shortcut(spec: &str) -> Result<ParsedHotkey, String> {
     let key = key_token.ok_or_else(|| format!("Shortcut '{spec}' has no trigger key"))?;
     let mod_count = usize::from(ctrl) + usize::from(shift) + usize::from(alt) + usize::from(win);
     if mod_count == 0 {
-        return Err("Global shortcut must include at least two modifiers (e.g. Ctrl+Shift+V)".into());
+        return Err(
+            "Global shortcut must include at least two modifiers (e.g. Ctrl+Shift+V)".into(),
+        );
     }
 
     // Refuse common single-modifier application/OS shortcuts (Ctrl+C/V/X/Z/A/S/F, Alt+F4, Alt+Tab, Win+V)
     if mod_count == 1 {
-        if ctrl && matches!(key.as_str(), "C" | "V" | "X" | "Z" | "Y" | "A" | "S" | "F" | "P" | "W" | "T" | "N") {
+        if ctrl
+            && matches!(
+                key.as_str(),
+                "C" | "V" | "X" | "Z" | "Y" | "A" | "S" | "F" | "P" | "W" | "T" | "N"
+            )
+        {
             return Err(format!(
                 "Refusing to intercept standard application shortcut Ctrl+{key}; add Shift or Alt (e.g. Ctrl+Shift+{key})"
             ));
@@ -207,7 +216,9 @@ pub fn parse_and_validate_shortcut(spec: &str) -> Result<ParsedHotkey, String> {
             return Err(format!("Refusing to intercept system shortcut Alt+{key}"));
         }
         if win && key == "V" {
-            return Err("Win+V belongs to Windows Clipboard History; use Ctrl+Shift+V or Ctrl+Alt+V".into());
+            return Err(
+                "Win+V belongs to Windows Clipboard History; use Ctrl+Shift+V or Ctrl+Alt+V".into(),
+            );
         }
     }
 
@@ -320,7 +331,11 @@ where
     }
 }
 
-pub fn call_ipc(pipe_name: &str, req: &IpcRequest, timeout: Duration) -> Result<IpcResponse, String> {
+pub fn call_ipc(
+    pipe_name: &str,
+    req: &IpcRequest,
+    timeout: Duration,
+) -> Result<IpcResponse, String> {
     let req_bytes = serde_json::to_vec(req).map_err(|e| e.to_string())?;
     let start = Instant::now();
     loop {

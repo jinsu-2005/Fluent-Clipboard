@@ -117,11 +117,10 @@ pub fn sample_process_telemetry(pid: u32) -> Result<ProcessTelemetry, String> {
         let mut exit = FILETIME::default();
         let mut kernel = FILETIME::default();
         let mut user = FILETIME::default();
-        GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user)
-            .map_err(|e| {
-                let _ = CloseHandle(handle);
-                format!("GetProcessTimes({pid}) failed: {e}")
-            })?;
+        GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user).map_err(|e| {
+            let _ = CloseHandle(handle);
+            format!("GetProcessTimes({pid}) failed: {e}")
+        })?;
 
         let mut io = IO_COUNTERS::default();
         let _ = GetProcessIoCounters(handle, &mut io);
@@ -247,7 +246,9 @@ pub fn seed_stage2_dataset(
             )
             .map_err(|e| e.to_string())?;
         let mut fts_stmt = tx
-            .prepare("INSERT INTO items_fts(rowid, title, preview, source_app) VALUES (?1, ?2, ?3, ?4)")
+            .prepare(
+                "INSERT INTO items_fts(rowid, title, preview, source_app) VALUES (?1, ?2, ?3, ?4)",
+            )
             .map_err(|e| e.to_string())?;
 
         let base_ts: i64 = 1_798_500_000_000;
@@ -278,21 +279,23 @@ pub fn seed_stage2_dataset(
                 "{title}\nCaptured entry #{i} with searchable keywords rust win32 clipboard தமிழ் हिन्दी performance benchmark payload."
             );
             let thumb = if is_image {
-                Some(thumb_paths[(i / 5) % thumb_paths.len()].to_string_lossy().into_owned())
+                Some(
+                    thumb_paths[(i / 5) % thumb_paths.len()]
+                        .to_string_lossy()
+                        .into_owned(),
+                )
             } else {
                 None
             };
-            let byte_size = if is_image { 284_120i64 } else { preview.len() as i64 };
+            let byte_size = if is_image {
+                284_120i64
+            } else {
+                preview.len() as i64
+            };
             let copied_at = base_ts + (i as i64) * 1000;
 
             stmt.execute(params![
-                category,
-                title,
-                preview,
-                source_app,
-                thumb,
-                byte_size,
-                copied_at
+                category, title, preview, source_app, thumb, byte_size, copied_at
             ])
             .map_err(|e| e.to_string())?;
             let rowid = tx.last_insert_rowid();
@@ -348,8 +351,10 @@ pub mod ipc {
     use std::os::windows::io::FromRawHandle;
     use std::time::{Duration, Instant};
     use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE};
-    use windows::Win32::Storage::FileSystem::{PIPE_ACCESS_DUPLEX, FILE_FLAGS_AND_ATTRIBUTES};
+    use windows::Win32::Foundation::{
+        CloseHandle, GetLastError, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE,
+    };
+    use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, PIPE_ACCESS_DUPLEX};
     use windows::Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
         PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
@@ -378,7 +383,10 @@ pub mod ipc {
                 None,
             );
             if handle == INVALID_HANDLE_VALUE || handle.is_invalid() {
-                return Err(format!("CreateNamedPipeW failed for {pipe_name}: {:?}", GetLastError()));
+                return Err(format!(
+                    "CreateNamedPipeW failed for {pipe_name}: {:?}",
+                    GetLastError()
+                ));
             }
 
             let connected = ConnectNamedPipe(handle, None);
@@ -396,7 +404,8 @@ pub mod ipc {
             reader.read_line(&mut line).map_err(|e| e.to_string())?;
             let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
             let (reply, should_quit) = handler(trimmed);
-            file.write_all(reply.as_bytes()).map_err(|e| e.to_string())?;
+            file.write_all(reply.as_bytes())
+                .map_err(|e| e.to_string())?;
             file.write_all(b"\n").map_err(|e| e.to_string())?;
             let _ = file.flush();
             Ok(should_quit)

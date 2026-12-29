@@ -24,7 +24,11 @@ fn set_live_clipboard_utf16(text: &str) {
                 let _ = EmptyClipboard();
                 let hmem = GlobalAlloc(GMEM_MOVEABLE, wide_bytes.len()).unwrap();
                 let ptr = GlobalLock(hmem);
-                std::ptr::copy_nonoverlapping(wide_bytes.as_ptr(), ptr.cast::<u8>(), wide_bytes.len());
+                std::ptr::copy_nonoverlapping(
+                    wide_bytes.as_ptr(),
+                    ptr.cast::<u8>(),
+                    wide_bytes.len(),
+                );
                 let _ = GlobalUnlock(hmem);
                 let _ = SetClipboardData(13, Some(HANDLE(hmem.0)));
                 let _ = CloseClipboard();
@@ -66,7 +70,10 @@ fn host_daemon_captures_live_clipboard_events_and_serves_fts5_ipc() {
     let start = Instant::now();
     let mut found = false;
     while start.elapsed() < Duration::from_secs(5) {
-        if let Ok(IpcResponse::ItemsPage { total_matching, items }) = call_ipc(
+        if let Ok(IpcResponse::ItemsPage {
+            total_matching,
+            items,
+        }) = call_ipc(
             &pipe,
             &IpcRequest::QueryItems {
                 filter: SidebarFilter::All,
@@ -76,17 +83,29 @@ fn host_daemon_captures_live_clipboard_events_and_serves_fts5_ipc() {
             },
             Duration::from_secs(2),
         ) {
-            if total_matching >= 1 && items.iter().any(|i| i.title.contains("ClipVaultLiveEvent_")) {
+            if total_matching >= 1
+                && items
+                    .iter()
+                    .any(|i| i.title.contains("ClipVaultLiveEvent_"))
+            {
                 found = true;
                 break;
             }
         }
         std::thread::sleep(Duration::from_millis(40));
     }
-    assert!(found, "Daemon must capture live WM_CLIPBOARDUPDATE and serve via FTS5 IPC");
+    assert!(
+        found,
+        "Daemon must capture live WM_CLIPBOARDUPDATE and serve via FTS5 IPC"
+    );
 
     // Verify Pause Monitoring blocks subsequent captures
-    let _ = call_ipc(&pipe, &IpcRequest::SetPaused { paused: true }, Duration::from_secs(2)).unwrap();
+    let _ = call_ipc(
+        &pipe,
+        &IpcRequest::SetPaused { paused: true },
+        Duration::from_secs(2),
+    )
+    .unwrap();
     set_live_clipboard_utf16("ShouldNotBeCapturedWhilePaused_999");
     std::thread::sleep(Duration::from_millis(200));
     if let Ok(IpcResponse::ItemsPage { total_matching, .. }) = call_ipc(
@@ -99,7 +118,10 @@ fn host_daemon_captures_live_clipboard_events_and_serves_fts5_ipc() {
         },
         Duration::from_secs(2),
     ) {
-        assert_eq!(total_matching, 0, "Paused daemon must not capture clipboard items");
+        assert_eq!(
+            total_matching, 0,
+            "Paused daemon must not capture clipboard items"
+        );
     }
 
     let _ = call_ipc(&pipe, &IpcRequest::ShutdownDaemon, Duration::from_secs(2));

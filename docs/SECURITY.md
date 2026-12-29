@@ -65,3 +65,9 @@ Encrypting external blob files alone **does NOT protect plaintext stored inside 
    - Logs record sequence numbers, format IDs, byte sizes, durations, and error codes—**never raw clipboard text, file paths, or URLs**.
 4. **Local IPC Hardening (Architecture B):**
    - Named Pipe `\\.\pipe\ClipVault_<UserSID>` created with `PIPE_REJECT_REMOTE_CLIENTS` so remote SMB pipe connections are rejected by the Windows kernel.
+
+---
+
+## 5. Dependency & `unsafe` Audit Reference
+
+For the full Cargo dependency graph, zero-network verification, and file-by-file `unsafe` Win32/COM boundary inventory, see [`docs/DEPENDENCY_AUDIT.md`](DEPENDENCY_AUDIT.md).

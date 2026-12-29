@@ -36,12 +36,18 @@ impl BlobStore {
 
     pub fn blob_path(&self, hash: &str) -> PathBuf {
         let prefix = if hash.len() >= 2 { &hash[..2] } else { "00" };
-        self.root.join("blobs").join(prefix).join(format!("{hash}.bin"))
+        self.root
+            .join("blobs")
+            .join(prefix)
+            .join(format!("{hash}.bin"))
     }
 
     pub fn thumbnail_path(&self, hash: &str) -> PathBuf {
         let prefix = if hash.len() >= 2 { &hash[..2] } else { "00" };
-        self.root.join("thumbs").join(prefix).join(format!("{hash}.png"))
+        self.root
+            .join("thumbs")
+            .join(prefix)
+            .join(format!("{hash}.png"))
     }
 
     pub fn put_blob(&self, data: &[u8], encrypt_dpapi: bool) -> Result<StoredBlobMeta, String> {
@@ -52,18 +58,20 @@ impl BlobStore {
         }
 
         if !dest.exists() {
-            let disk_bytes = if encrypt_dpapi {
-                dpapi_encrypt(data, hash.as_bytes())?
-            } else {
-                data.to_vec()
-            };
             let tmp = dest.with_extension("tmp");
-            fs::write(&tmp, &disk_bytes).map_err(|e| e.to_string())?;
-            fs::rename(&tmp, &dest).or_else(|_| {
-                let res = fs::copy(&tmp, &dest).map(|_| ());
-                let _ = fs::remove_file(&tmp);
-                res
-            }).map_err(|e| e.to_string())?;
+            if encrypt_dpapi {
+                let disk_bytes = dpapi_encrypt(data, hash.as_bytes())?;
+                fs::write(&tmp, &disk_bytes).map_err(|e| e.to_string())?;
+            } else {
+                fs::write(&tmp, data).map_err(|e| e.to_string())?;
+            }
+            fs::rename(&tmp, &dest)
+                .or_else(|_| {
+                    let res = fs::copy(&tmp, &dest).map(|_| ());
+                    let _ = fs::remove_file(&tmp);
+                    res
+                })
+                .map_err(|e| e.to_string())?;
         }
 
         Ok(StoredBlobMeta {
@@ -201,7 +209,10 @@ impl BlobStore {
         encrypted: bool,
     ) -> Result<PathBuf, String> {
         let safe_name = sanitize_virtual_filename(file_name, 0);
-        let item_dir = self.root.join("materialized").join(format!("item_{item_id}"));
+        let item_dir = self
+            .root
+            .join("materialized")
+            .join(format!("item_{item_id}"));
         fs::create_dir_all(&item_dir).map_err(|e| e.to_string())?;
         let dest = item_dir.join(safe_name);
 
@@ -275,9 +286,12 @@ mod tests {
         assert!(meta_enc.encrypted);
 
         let prefix = &meta_enc.hash[..2];
-        let raw_on_disk =
-            std::fs::read(dir.join("blobs").join(prefix).join(format!("{}.bin", meta_enc.hash)))
-                .expect("encrypted blob file on disk");
+        let raw_on_disk = std::fs::read(
+            dir.join("blobs")
+                .join(prefix)
+                .join(format!("{}.bin", meta_enc.hash)),
+        )
+        .expect("encrypted blob file on disk");
         assert!(
             !raw_on_disk.windows(12).any(|w| w == b"Sensitive or"),
             "Plaintext must not appear in DPAPI encrypted blob on disk!"

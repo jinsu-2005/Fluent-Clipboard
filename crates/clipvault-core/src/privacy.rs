@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use windows::core::PWSTR;
-use windows::Win32::Foundation::{HLOCAL, LocalFree};
+use windows::Win32::Foundation::{LocalFree, HLOCAL};
 use windows::Win32::Security::Cryptography::{
     CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
 };
@@ -46,20 +46,17 @@ pub fn detect_sensitive_text(text: &str) -> bool {
             || (token.starts_with("AIzaSy") && token.len() >= 35)
             || (token.starts_with("AKIA")
                 && token.len() == 20
-                && token.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
+                && token
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
         {
             return true;
         }
     }
 
     let lower = t.to_ascii_lowercase();
-    if (lower.contains("api_key=") || lower.contains("apikey=") || lower.contains("client_secret="))
+    (lower.contains("api_key=") || lower.contains("apikey=") || lower.contains("client_secret="))
         && t.len() >= 24
-    {
-        return true;
-    }
-
-    false
 }
 
 /// Encrypts `plaintext` using Windows DPAPI scoped to the current logged-in Windows user + per-item `entropy`.

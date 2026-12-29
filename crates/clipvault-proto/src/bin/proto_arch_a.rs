@@ -166,9 +166,7 @@ fn main() {
                         ("CLOSED".to_string(), false)
                     }
                     "QUIT" => {
-                        listener::close_listener_hwnd(
-                            st_cmd.listener_hwnd.load(Ordering::SeqCst),
-                        );
+                        listener::close_listener_hwnd(st_cmd.listener_hwnd.load(Ordering::SeqCst));
                         if st_cmd.slint_started.load(Ordering::SeqCst) {
                             let _ = slint::quit_event_loop();
                         } else {

@@ -17,8 +17,7 @@ use windows::Win32::System::DataExchange::{
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
-    VK_CONTROL,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
 };
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
@@ -319,8 +318,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
 
         let vault = VaultStorage::open(&dir.join("vault"), ConnectionMode::OpenOnDemand).unwrap();
-        let mut policy = PrivacyConfig::default();
-        policy.monitoring_enabled = true;
+        let policy = PrivacyConfig {
+            monitoring_enabled: true,
+            ..Default::default()
+        };
 
         let f1 = dir.join("contract_v1.txt");
         let f2 = dir.join("diagram.png");
@@ -390,8 +391,10 @@ mod tests {
         let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_restore_rich");
         let _ = std::fs::remove_dir_all(&dir);
         let vault = VaultStorage::open(&dir, ConnectionMode::OpenOnDemand).unwrap();
-        let mut policy = PrivacyConfig::default();
-        policy.monitoring_enabled = true;
+        let policy = PrivacyConfig {
+            monitoring_enabled: true,
+            ..Default::default()
+        };
 
         let rich_clip = CapturedClip {
             content_hash: "rich_restore_01".into(),
@@ -432,7 +435,9 @@ mod tests {
 
         // Full rich restore includes HTML Format!
         let rep_rich = restore_item_to_clipboard(&vault, id, false, None).unwrap();
-        assert!(rep_rich.restored_formats.contains(&"HTML Format".to_string()));
+        assert!(rep_rich
+            .restored_formats
+            .contains(&"HTML Format".to_string()));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

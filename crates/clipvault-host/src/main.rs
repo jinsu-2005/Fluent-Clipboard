@@ -20,7 +20,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
+    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows::Win32::System::DataExchange::{
     AddClipboardFormatListener, GetClipboardSequenceNumber, RemoveClipboardFormatListener,
@@ -240,11 +240,7 @@ unsafe fn show_tray_context_menu(hwnd: HWND, ctx: &HostContext) {
     let spec = ctx.shortcut_spec.lock().unwrap().clone();
     let open_label = to_wide(&format!("Open ClipVault ({spec})"));
     let paused = ctx.privacy.lock().unwrap().paused;
-    let pause_label = to_wide(if paused {
-        "Pause Monitoring"
-    } else {
-        "Pause Monitoring"
-    });
+    let pause_label = to_wide("Pause Monitoring");
     let clear_label = to_wide("Clear Unpinned History");
     let quit_label = to_wide("Quit ClipVault");
 
@@ -425,7 +421,7 @@ fn run_capture_worker(ctx: Arc<HostContext>) {
             CaptureOutcome::Captured(clip) => {
                 if ctx.storage.ingest_clip(&clip, &policy, false).is_ok() {
                     let count = ctx.captured_count.fetch_add(1, Ordering::Relaxed) + 1;
-                    if count % 50 == 0 {
+                    if count.is_multiple_of(50) {
                         let ret = ctx.retention.lock().unwrap().clone();
                         let _ = ctx.storage.apply_retention(&ret);
                     }
@@ -466,10 +462,7 @@ fn handle_ipc_request(ctx: &HostContext, req: IpcRequest) -> (IpcResponse, bool)
         IpcRequest::GetBootstrapState => {
             let privacy = ctx.privacy.lock().unwrap().clone();
             let retention = ctx.retention.lock().unwrap().clone();
-            let total_items = ctx
-                .storage
-                .count_items(SidebarFilter::All, "")
-                .unwrap_or(0);
+            let total_items = ctx.storage.count_items(SidebarFilter::All, "").unwrap_or(0);
             let collections = ctx.storage.list_collections().unwrap_or_default();
             let state = BootstrapState {
                 monitoring_enabled: privacy.monitoring_enabled,
@@ -491,22 +484,16 @@ fn handle_ipc_request(ctx: &HostContext, req: IpcRequest) -> (IpcResponse, bool)
             search,
             offset,
             limit,
-        } => {
-            let total_matching = ctx
-                .storage
-                .count_items(filter, &search)
-                .unwrap_or(0);
-            match ctx.storage.query_items(filter, &search, offset, limit) {
-                Ok(items) => (
-                    IpcResponse::ItemsPage {
-                        total_matching,
-                        items,
-                    },
-                    false,
-                ),
-                Err(e) => (IpcResponse::Error(e), false),
-            }
-        }
+        } => match ctx.storage.query_items_page(filter, &search, offset, limit) {
+            Ok((total_matching, items)) => (
+                IpcResponse::ItemsPage {
+                    total_matching,
+                    items,
+                },
+                false,
+            ),
+            Err(e) => (IpcResponse::Error(e), false),
+        },
 
         IpcRequest::GetItemDetail { item_id } => match ctx.storage.get_item_detail(item_id) {
             Ok(d) => (IpcResponse::ItemDetail(Box::new(d)), false),
@@ -752,7 +739,7 @@ fn main() {
     // Single-instance check scoped to pipe name
     let mutex_label = format!(
         "Local\\ClipVaultMutex_{}",
-        opts.pipe_name.replace('\\', "_").replace('.', "_")
+        opts.pipe_name.replace(['\\', '.'], "_")
     );
     let mutex_wide = to_wide(&mutex_label);
     let _instance_mutex = unsafe {
@@ -801,8 +788,10 @@ fn main() {
     }
 
     let initial_seq = unsafe { GetClipboardSequenceNumber() };
-    let mut initial_tracker = CaptureTracker::default();
-    initial_tracker.last_captured_seq = initial_seq;
+    let initial_tracker = CaptureTracker {
+        last_captured_seq: initial_seq,
+        ..Default::default()
+    };
 
     let ctx = Arc::new(HostContext {
         storage,
@@ -830,31 +819,8 @@ fn main() {
     });
     let _ = GLOBAL_HOST.set(Arc::clone(&ctx));
 
-    // Spawn 192 KiB-stack capture worker thread (0% idle CPU via Condvar)
-    let ctx_capture = Arc::clone(&ctx);
-    std::thread::Builder::new()
-        .name("clipvault-capture".into())
-        .stack_size(192 * 1024)
-        .spawn(move || run_capture_worker(ctx_capture))
-        .expect("spawn capture worker");
-
-    // Spawn 256 KiB-stack Named Pipe IPC server thread
-    let ctx_ipc = Arc::clone(&ctx);
-    std::thread::Builder::new()
-        .name("clipvault-ipc".into())
-        .stack_size(256 * 1024)
-        .spawn(move || loop {
-            let ctx_req = Arc::clone(&ctx_ipc);
-            let quit = serve_one_ipc(&ctx_ipc.pipe_name, move |req| {
-                handle_ipc_request(&ctx_req, req)
-            });
-            if matches!(quit, Ok(true)) || ctx_ipc.shutting_down.load(Ordering::SeqCst) {
-                break;
-            }
-        })
-        .expect("spawn ipc server");
-
-    // Main Win32 thread: unshown 0x0 host window + AddClipboardFormatListener + Tray + RegisterHotKey
+    // Main Win32 thread: create unshown 0x0 host window + register AddClipboardFormatListener BEFORE starting IPC
+    // so that as soon as any client receives IpcResponse::Pong, WM_CLIPBOARDUPDATE listening is already active!
     unsafe {
         let class_wide = to_wide("ClipVaultHostWindowClass");
         let hinstance = GetModuleHandleW(None).unwrap_or_default();
@@ -885,11 +851,39 @@ fn main() {
 
         ctx.hwnd.store(hwnd.0 as usize, Ordering::SeqCst);
         let _ = AddClipboardFormatListener(hwnd);
+        let seq_now = GetClipboardSequenceNumber();
+        ctx.last_seq.store(seq_now, Ordering::Relaxed);
+        ctx.tracker.lock().unwrap().last_captured_seq = seq_now;
         bind_global_hotkey(hwnd, &ctx, opts.no_hotkey);
 
         if !opts.no_tray {
             add_system_tray_icon(hwnd);
         }
+
+        // Spawn 192 KiB-stack capture worker thread (0% idle CPU via Condvar)
+        let ctx_capture = Arc::clone(&ctx);
+        std::thread::Builder::new()
+            .name("clipvault-capture".into())
+            .stack_size(192 * 1024)
+            .spawn(move || run_capture_worker(ctx_capture))
+            .expect("spawn capture worker");
+
+        // Spawn 256 KiB-stack Named Pipe IPC server thread
+        let ctx_ipc = Arc::clone(&ctx);
+        std::thread::Builder::new()
+            .name("clipvault-ipc".into())
+            .stack_size(256 * 1024)
+            .spawn(move || loop {
+                let ctx_req = Arc::clone(&ctx_ipc);
+                let quit = serve_one_ipc(&ctx_ipc.pipe_name, move |req| {
+                    handle_ipc_request(&ctx_req, req)
+                });
+                if matches!(quit, Ok(true)) || ctx_ipc.shutting_down.load(Ordering::SeqCst) {
+                    break;
+                }
+            })
+            .expect("spawn ipc server");
+
         if opts.open_on_start {
             launch_or_toggle_ui(&ctx, false);
         }

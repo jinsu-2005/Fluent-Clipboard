@@ -722,6 +722,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "clipvault-bench"
+version = "0.1.0"
+dependencies = [
+ "clipvault-core",
+ "clipvault-ipc",
+ "clipvault-proto",
+ "image",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "windows",
+]
+
+[[package]]
 name = "clipvault-core"
 version = "0.1.0"
 dependencies = [

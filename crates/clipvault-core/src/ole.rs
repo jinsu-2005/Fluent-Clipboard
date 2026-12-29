@@ -22,9 +22,7 @@ use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::{
     OleGetClipboard, OleInitialize, OleUninitialize, ReleaseStgMedium,
 };
-use windows::Win32::UI::Shell::{
-    FD_ATTRIBUTES, FD_FILESIZE, FILEDESCRIPTORA, FILEDESCRIPTORW,
-};
+use windows::Win32::UI::Shell::{FD_ATTRIBUTES, FD_FILESIZE, FILEDESCRIPTORA, FILEDESCRIPTORW};
 
 const MAX_VIRTUAL_ITEMS: usize = 256;
 const OLE_STREAM_CHUNK: usize = 64 * 1024;
@@ -76,7 +74,9 @@ fn now_epoch_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn parse_descriptors_from_data_object(data_obj: &IDataObject) -> Result<Vec<ParsedDescriptor>, String> {
+fn parse_descriptors_from_data_object(
+    data_obj: &IDataObject,
+) -> Result<Vec<ParsedDescriptor>, String> {
     let rf = registered_formats();
 
     // Try wide Unicode FileGroupDescriptorW first, then ANSI FileGroupDescriptor fallback
@@ -84,7 +84,7 @@ fn parse_descriptors_from_data_object(data_obj: &IDataObject) -> Result<Vec<Pars
         let fmt = FORMATETC {
             cfFormat: cf as u16,
             ptd: std::ptr::null_mut(),
-            dwAspect: DVASPECT_CONTENT.0 as u32,
+            dwAspect: DVASPECT_CONTENT.0,
             lindex: -1,
             tymed: TYMED_HGLOBAL.0 as u32,
         };
@@ -101,7 +101,7 @@ fn parse_descriptors_from_data_object(data_obj: &IDataObject) -> Result<Vec<Pars
         let raw_bytes: Vec<u8> = unsafe {
             let h = guard.0.u.hGlobal;
             let sz = GlobalSize(h);
-            if sz < 4 || sz > 8 * 1024 * 1024 {
+            if !(4..=8 * 1024 * 1024).contains(&sz) {
                 continue;
             }
             let ptr = GlobalLock(h);
@@ -165,8 +165,7 @@ fn parse_descriptors_from_data_object(data_obj: &IDataObject) -> Result<Vec<Pars
                     .iter()
                     .position(|&b| b == 0)
                     .unwrap_or(fd.cFileName.len());
-                let ansi_bytes: Vec<u8> =
-                    fd.cFileName[..end].iter().map(|&c| c as u8).collect();
+                let ansi_bytes: Vec<u8> = fd.cFileName[..end].iter().map(|&c| c as u8).collect();
                 let raw_name = String::from_utf8_lossy(&ansi_bytes);
                 let safe_name = sanitize_virtual_filename(&raw_name, idx);
                 let is_dir = (fd.dwFlags & FD_ATTRIBUTES.0 as u32) != 0
@@ -251,14 +250,15 @@ pub fn extract_virtual_files_from_data_object(
         let fmt = FORMATETC {
             cfFormat: rf.file_contents as u16,
             ptd: std::ptr::null_mut(),
-            dwAspect: DVASPECT_CONTENT.0 as u32,
+            dwAspect: DVASPECT_CONTENT.0,
             lindex: idx as i32,
             tymed: (TYMED_ISTREAM.0 | TYMED_HGLOBAL.0) as u32,
         };
 
         // SAFETY: Requests individual file stream/block at zero-based `lindex`.
-        let stg = unsafe { data_obj.GetData(&fmt) }
-            .map_err(|e| format!("IDataObject::GetData(CFSTR_FILECONTENTS, lindex={idx}) failed: {e}"))?;
+        let stg = unsafe { data_obj.GetData(&fmt) }.map_err(|e| {
+            format!("IDataObject::GetData(CFSTR_FILECONTENTS, lindex={idx}) failed: {e}")
+        })?;
         let guard = StgMediumGuard(stg);
 
         let staged_path = staging_dir.join(format!(
@@ -481,9 +481,11 @@ mod tests {
                 buf.extend_from_slice(&2u32.to_le_bytes());
 
                 let make_desc = |name: &str, len: usize| -> FILEDESCRIPTORW {
-                    let mut fd = FILEDESCRIPTORW::default();
-                    fd.dwFlags = FD_FILESIZE.0 as u32;
-                    fd.nFileSizeLow = len as u32;
+                    let mut fd = FILEDESCRIPTORW {
+                        dwFlags: FD_FILESIZE.0 as u32,
+                        nFileSizeLow: len as u32,
+                        ..Default::default()
+                    };
                     for (i, u) in name.encode_utf16().take(259).enumerate() {
                         fd.cFileName[i] = u;
                     }
@@ -605,15 +607,23 @@ mod tests {
         assert_eq!(clip.files.len(), 2);
         assert_eq!(clip.files[0].file_name, "quarterly_report.csv");
         assert_eq!(clip.files[1].file_name, "summary_note.txt");
-        let p0 = clip.files[0].staged_snapshot_path.as_ref().expect("staged path 0");
-        let p1 = clip.files[1].staged_snapshot_path.as_ref().expect("staged path 1");
+        let p0 = clip.files[0]
+            .staged_snapshot_path
+            .as_ref()
+            .expect("staged path 0");
+        let p1 = clip.files[1]
+            .staged_snapshot_path
+            .as_ref()
+            .expect("staged path 1");
         assert_eq!(std::fs::read(p0).unwrap(), big_csv);
         assert_eq!(std::fs::read(p1).unwrap(), note);
 
         // End-to-end persist into VaultStorage and restore materialized CF_HDROP onto Windows clipboard!
         let vault = VaultStorage::open(&dir.join("vault"), ConnectionMode::OpenOnDemand).unwrap();
-        let mut policy = PrivacyConfig::default();
-        policy.monitoring_enabled = true;
+        let policy = PrivacyConfig {
+            monitoring_enabled: true,
+            ..Default::default()
+        };
         let item_id = vault
             .ingest_clip(&clip, &policy, true)
             .expect("ingest virtual files");

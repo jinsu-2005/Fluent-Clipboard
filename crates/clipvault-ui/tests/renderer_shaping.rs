@@ -47,9 +47,7 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
             id: 2,
             category: SharedString::from("text"),
             category_badge: SharedString::from("TEXT"),
-            title: SharedString::from(
-                "हिन्दी क्लिपबोर्ड इतिहास — Devanagari Shaping & Unicode 🚀",
-            ),
+            title: SharedString::from("हिन्दी क्लिपबोर्ड इतिहास — Devanagari Shaping & Unicode 🚀"),
             subtitle: SharedString::from("notepad.exe • 256 B • 3x"),
             date_group: SharedString::from("Today"),
             show_date_header: false,
@@ -70,9 +68,7 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
     ui.set_detail_text_body(SharedString::from(""));
     ui.show().unwrap();
 
-    soft_win.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
-        scale_factor: 1.0,
-    });
+    soft_win.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
     soft_win.set_size(LogicalSize::new(980.0, 620.0));
     ui.window().request_redraw();
     let mut fb_empty_body = vec![Rgb565Pixel(0); 980 * 620];
@@ -115,12 +111,13 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
         renderer.render(&mut fb_light, 980);
     });
     assert!(drew_light);
-    assert_ne!(fb_hindi, fb_light, "Light theme render must differ from Dark theme");
+    assert_ne!(
+        fb_hindi, fb_light,
+        "Light theme render must differ from Dark theme"
+    );
 
     // 4. Render at 2.0x High-DPI (1960x1240 physical pixels)
-    soft_win.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
-        scale_factor: 2.0,
-    });
+    soft_win.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
     soft_win.set_size(PhysicalSize::new(1960, 1240));
     ui.window().request_redraw();
     let mut fb_hidpi_2x = vec![Rgb565Pixel(0); 1960 * 1240];
@@ -128,8 +125,7 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
         renderer.render(&mut fb_hidpi_2x, 1960);
     });
     assert!(drew_hidpi, "High-DPI 2.0x frame must draw");
-    let distinct_hidpi: std::collections::HashSet<u16> =
-        fb_hidpi_2x.iter().map(|p| p.0).collect();
+    let distinct_hidpi: std::collections::HashSet<u16> = fb_hidpi_2x.iter().map(|p| p.0).collect();
     assert!(
         distinct_hidpi.len() > 24,
         "Expected crisp anti-aliased shaped glyphs at 2.0x High-DPI, got {} unique colors",

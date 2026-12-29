@@ -183,7 +183,7 @@ fn refresh_items_and_inspector(win: &MainWindow, ctrl: &mut UiController) {
         });
     }
 
-    let mut pairs = Vec::with_capacity((ui_items.len() + 1) / 2);
+    let mut pairs = Vec::with_capacity(ui_items.len().div_ceil(2));
     for chunk in ui_items.chunks(2) {
         let left = chunk[0].clone();
         let (has_right, right) = if chunk.len() > 1 {
@@ -675,7 +675,11 @@ fn main() {
             if let Some(w) = weak.upgrade() {
                 let pipe = ctrl.borrow().pipe.clone();
                 let next = !w.get_paused();
-                let _ = call_ipc(&pipe, &IpcRequest::SetPaused { paused: next }, Duration::from_secs(2));
+                let _ = call_ipc(
+                    &pipe,
+                    &IpcRequest::SetPaused { paused: next },
+                    Duration::from_secs(2),
+                );
                 refresh_bootstrap(&w, &pipe);
             }
         });
@@ -722,9 +726,11 @@ fn main() {
         win.on_save_settings_requested(move || {
             if let Some(w) = weak.upgrade() {
                 let pipe = ctrl.borrow().pipe.clone();
-                if let Ok(IpcResponse::Bootstrap(b)) =
-                    call_ipc(&pipe, &IpcRequest::GetBootstrapState, Duration::from_secs(2))
-                {
+                if let Ok(IpcResponse::Bootstrap(b)) = call_ipc(
+                    &pipe,
+                    &IpcRequest::GetBootstrapState,
+                    Duration::from_secs(2),
+                ) {
                     let mut cfg = b.privacy;
                     cfg.respect_os_exclude_signals = w.get_set_respect_os_signals();
                     cfg.strict_cloud_signal_exclusion = w.get_set_strict_cloud_signal();
@@ -762,7 +768,11 @@ fn main() {
         win.on_clear_unpinned_requested(move || {
             if let Some(w) = weak.upgrade() {
                 let pipe = ctrl.borrow().pipe.clone();
-                let _ = call_ipc(&pipe, &IpcRequest::ClearUnpinnedHistory, Duration::from_secs(3));
+                let _ = call_ipc(
+                    &pipe,
+                    &IpcRequest::ClearUnpinnedHistory,
+                    Duration::from_secs(3),
+                );
                 refresh_items_and_inspector(&w, &mut ctrl.borrow_mut());
             }
         });
@@ -804,9 +814,11 @@ fn main() {
     let close_timer = Timer::default();
     let pipe_poll = pipe.clone();
     close_timer.start(TimerMode::Repeated, Duration::from_millis(120), move || {
-        if let Ok(IpcResponse::ShouldClose(true)) =
-            call_ipc(&pipe_poll, &IpcRequest::ShouldUiClose, Duration::from_millis(400))
-        {
+        if let Ok(IpcResponse::ShouldClose(true)) = call_ipc(
+            &pipe_poll,
+            &IpcRequest::ShouldUiClose,
+            Duration::from_millis(400),
+        ) {
             let _ = slint::quit_event_loop();
         }
     });

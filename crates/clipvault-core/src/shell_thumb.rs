@@ -59,7 +59,10 @@ pub fn extract_shell_thumbnail_png(
         .strip_prefix(r"\\?\")
         .unwrap_or(&canonical.to_string_lossy())
         .to_string();
-    let wide: Vec<u16> = display_str.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = display_str
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
 
     // SAFETY: Standard Win32 Shell item creation + IShellItemImageFactory::GetImage; returned HBITMAP is owned by caller and deleted below.
     unsafe {
