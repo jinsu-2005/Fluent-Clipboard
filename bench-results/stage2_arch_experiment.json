@@ -1,0 +1,451 @@
+{
+  "timestamp_utc": "2026-12-29",
+  "sqlite_fts5_verified": true,
+  "dataset_entries": 10000,
+  "dataset_db_bytes": 5050368,
+  "post_close_duration_secs": 600,
+  "minimal_win32_listener": {
+    "pid": 12128,
+    "private_working_set_bytes": 679936,
+    "total_working_set_bytes": 6086656,
+    "private_commit_bytes": 1048576,
+    "peak_working_set_bytes": 6086656,
+    "cpu_kernel_100ns": 0,
+    "cpu_user_100ns": 0,
+    "io_read_bytes": 0,
+    "io_write_bytes": 0
+  },
+  "minimal_cpu_delta_10s_ms": 0.0,
+  "renderer_comparisons": [
+    {
+      "renderer": "winit-software",
+      "cold_startup_ms": 25.902,
+      "ui_process": {
+        "pid": 26676,
+        "private_working_set_bytes": 8278016,
+        "total_working_set_bytes": 28209152,
+        "private_commit_bytes": 9646080,
+        "peak_working_set_bytes": 28569600,
+        "cpu_kernel_100ns": 312500,
+        "cpu_user_100ns": 312500,
+        "io_read_bytes": 355625,
+        "io_write_bytes": 216
+      },
+      "aggregate_with_daemon": {
+        "pid": 15488,
+        "private_working_set_bytes": 9281536,
+        "total_working_set_bytes": 35901440,
+        "private_commit_bytes": 11116544,
+        "peak_working_set_bytes": 36306944,
+        "cpu_kernel_100ns": 312500,
+        "cpu_user_100ns": 468750,
+        "io_read_bytes": 540827,
+        "io_write_bytes": 24572
+      }
+    },
+    {
+      "renderer": "winit-skia-software",
+      "cold_startup_ms": 27.257,
+      "ui_process": {
+        "pid": 22280,
+        "private_working_set_bytes": 8794112,
+        "total_working_set_bytes": 31723520,
+        "private_commit_bytes": 9859072,
+        "peak_working_set_bytes": 32206848,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 781250,
+        "io_read_bytes": 355625,
+        "io_write_bytes": 216
+      },
+      "aggregate_with_daemon": {
+        "pid": 13616,
+        "private_working_set_bytes": 9805824,
+        "total_working_set_bytes": 39424000,
+        "private_commit_bytes": 11325440,
+        "peak_working_set_bytes": 40009728,
+        "cpu_kernel_100ns": 468750,
+        "cpu_user_100ns": 781250,
+        "io_read_bytes": 540834,
+        "io_write_bytes": 24577
+      }
+    },
+    {
+      "renderer": "winit-skia",
+      "cold_startup_ms": 28.131,
+      "ui_process": {
+        "pid": 3208,
+        "private_working_set_bytes": 114081792,
+        "total_working_set_bytes": 183799808,
+        "private_commit_bytes": 280997888,
+        "peak_working_set_bytes": 188219392,
+        "cpu_kernel_100ns": 2500000,
+        "cpu_user_100ns": 1093750,
+        "io_read_bytes": 967989,
+        "io_write_bytes": 305
+      },
+      "aggregate_with_daemon": {
+        "pid": 25988,
+        "private_working_set_bytes": 115093504,
+        "total_working_set_bytes": 191500288,
+        "private_commit_bytes": 282517504,
+        "peak_working_set_bytes": 196030464,
+        "cpu_kernel_100ns": 2656250,
+        "cpu_user_100ns": 1093750,
+        "io_read_bytes": 1153289,
+        "io_write_bytes": 24729
+      }
+    }
+  ],
+  "selected_renderer": "winit-software",
+  "arch_a_phase1_pre_ui": {
+    "pid": 23632,
+    "private_working_set_bytes": 1859584,
+    "total_working_set_bytes": 12161024,
+    "private_commit_bytes": 2699264,
+    "peak_working_set_bytes": 12177408,
+    "cpu_kernel_100ns": 0,
+    "cpu_user_100ns": 0,
+    "io_read_bytes": 28777,
+    "io_write_bytes": 23
+  },
+  "arch_b_phase1_pre_ui": {
+    "pid": 25540,
+    "private_working_set_bytes": 757760,
+    "total_working_set_bytes": 7045120,
+    "private_commit_bytes": 1273856,
+    "peak_working_set_bytes": 7045120,
+    "cpu_kernel_100ns": 0,
+    "cpu_user_100ns": 0,
+    "io_read_bytes": 28777,
+    "io_write_bytes": 23
+  },
+  "arch_a_cold_open_ms": 9.96,
+  "arch_a_warm_reopen_ms": 4.722,
+  "arch_b_cold_open_ms": 35.557,
+  "arch_b_warm_reopen_ms": 31.397,
+  "arch_a_phase2_ui_open": {
+    "pid": 23632,
+    "private_working_set_bytes": 8495104,
+    "total_working_set_bytes": 29175808,
+    "private_commit_bytes": 10063872,
+    "peak_working_set_bytes": 29483008,
+    "cpu_kernel_100ns": 625000,
+    "cpu_user_100ns": 0,
+    "io_read_bytes": 516346,
+    "io_write_bytes": 78
+  },
+  "arch_b_phase2_daemon": {
+    "pid": 25540,
+    "private_working_set_bytes": 1011712,
+    "total_working_set_bytes": 7696384,
+    "private_commit_bytes": 1564672,
+    "peak_working_set_bytes": 7794688,
+    "cpu_kernel_100ns": 156250,
+    "cpu_user_100ns": 156250,
+    "io_read_bytes": 185266,
+    "io_write_bytes": 24366
+  },
+  "arch_b_phase2_ui": {
+    "pid": 8324,
+    "private_working_set_bytes": 8171520,
+    "total_working_set_bytes": 28119040,
+    "private_commit_bytes": 9576448,
+    "peak_working_set_bytes": 28495872,
+    "cpu_kernel_100ns": 312500,
+    "cpu_user_100ns": 312500,
+    "io_read_bytes": 355637,
+    "io_write_bytes": 280
+  },
+  "arch_b_phase2_aggregate": {
+    "pid": 25540,
+    "private_working_set_bytes": 9183232,
+    "total_working_set_bytes": 35815424,
+    "private_commit_bytes": 11141120,
+    "peak_working_set_bytes": 36290560,
+    "cpu_kernel_100ns": 468750,
+    "cpu_user_100ns": 468750,
+    "io_read_bytes": 540903,
+    "io_write_bytes": 24646
+  },
+  "post_close_timeline": [
+    {
+      "elapsed_sec": 0,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 4153344,
+        "total_working_set_bytes": 24883200,
+        "private_commit_bytes": 5242880,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 1024000,
+        "total_working_set_bytes": 7729152,
+        "private_commit_bytes": 1486848,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 60,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 4042752,
+        "total_working_set_bytes": 24788992,
+        "private_commit_bytes": 5070848,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 974848,
+        "total_working_set_bytes": 7680000,
+        "private_commit_bytes": 1400832,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 120,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 4026368,
+        "total_working_set_bytes": 24772608,
+        "private_commit_bytes": 5038080,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 974848,
+        "total_working_set_bytes": 7680000,
+        "private_commit_bytes": 1400832,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 180,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 3878912,
+        "total_working_set_bytes": 24625152,
+        "private_commit_bytes": 4915200,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 974848,
+        "total_working_set_bytes": 7680000,
+        "private_commit_bytes": 1400832,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 240,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 3878912,
+        "total_working_set_bytes": 24625152,
+        "private_commit_bytes": 4915200,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 974848,
+        "total_working_set_bytes": 7680000,
+        "private_commit_bytes": 1400832,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 300,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 3932160,
+        "total_working_set_bytes": 24870912,
+        "private_commit_bytes": 4993024,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 991232,
+        "total_working_set_bytes": 7778304,
+        "private_commit_bytes": 1429504,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 360,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 4005888,
+        "total_working_set_bytes": 25001984,
+        "private_commit_bytes": 5095424,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 991232,
+        "total_working_set_bytes": 7778304,
+        "private_commit_bytes": 1429504,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 420,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 3969024,
+        "total_working_set_bytes": 24965120,
+        "private_commit_bytes": 5033984,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 974848,
+        "total_working_set_bytes": 7774208,
+        "private_commit_bytes": 1400832,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 480,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 3932160,
+        "total_working_set_bytes": 24936448,
+        "private_commit_bytes": 4968448,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 974848,
+        "total_working_set_bytes": 7774208,
+        "private_commit_bytes": 1400832,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 540,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 1441792,
+        "total_working_set_bytes": 22446080,
+        "private_commit_bytes": 4968448,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 258048,
+        "total_working_set_bytes": 7057408,
+        "private_commit_bytes": 1400832,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    },
+    {
+      "elapsed_sec": 600,
+      "arch_a": {
+        "pid": 23632,
+        "private_working_set_bytes": 1474560,
+        "total_working_set_bytes": 22487040,
+        "private_commit_bytes": 5025792,
+        "peak_working_set_bytes": 29614080,
+        "cpu_kernel_100ns": 781250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 1003920,
+        "io_write_bytes": 142
+      },
+      "arch_b_daemon": {
+        "pid": 25540,
+        "private_working_set_bytes": 270336,
+        "total_working_set_bytes": 7069696,
+        "private_commit_bytes": 1425408,
+        "peak_working_set_bytes": 7856128,
+        "cpu_kernel_100ns": 156250,
+        "cpu_user_100ns": 156250,
+        "io_read_bytes": 341630,
+        "io_write_bytes": 48703
+      }
+    }
+  ],
+  "arch_a_post_close_cpu_delta_ms": 0.0,
+  "arch_b_post_close_cpu_delta_ms": 0.0,
+  "arch_a_clipboard_updates_observed": "PONG updates=3 seq=982",
+  "arch_b_clipboard_updates_observed": "PONG updates=3 seq=982"
+}

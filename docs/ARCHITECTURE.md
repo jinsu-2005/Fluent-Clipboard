@@ -157,3 +157,46 @@ CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
     tokenize='unicode61 remove_diacritics 2'
 );
 ```
+
+---
+
+## 4. Stage 2 Empirical Benchmark Results & Architecture Decision Record
+
+**Executed:** 2026-12-29 on Windows 11 Build 26300 (Intel Core i5-12500H, 16 GB RAM, RTX 3050 + Iris Xe)  
+**Raw Data Artifact:** [`bench-results/stage2_arch_experiment.json`](../bench-results/stage2_arch_experiment.json)  
+**Dataset:** 10,000 populated SQLite + FTS5 entries (`5,050,368 bytes` DB file) + 100 PNG thumbnails (`200x140`).
+
+### 4.1 Baseline Minimal Native Win32 Listener (`proto_minimal.exe`)
+- **Executable Size:** `110,592 bytes` (`108.0 KiB`)
+- **Private Working Set:** **`0.65 MiB` (`679,936 bytes`)**
+- **Private Commit (`PrivateUsage`):** **`1.00 MiB` (`1,048,576 bytes`)**
+- **Total Working Set:** `5.80 MiB` (`6,086,656 bytes`)
+- **Idle CPU (10s window):** **`0.000 ms`** (`0` kernel + `0` user ticks)
+
+### 4.2 Slint Renderer Evaluation (10,000 Entries + Scrolled Thumbnails + Tamil/Hindi Text)
+
+| Slint Backend | UI Private Working Set | Aggregate (Daemon + UI) Private WS | Aggregate Private Commit | Cold Popup Latency | Verdict |
+|---|---|---|---|---|---|
+| **`winit-software`** (`parley` + `harfrust` + `fontique` + `swash`) | **7.89 MiB** (`8,278,016 B`) | **8.85 MiB** (`9,281,536 B`) | **10.60 MiB** (`11,116,544 B`) | **25.90 ms** | **Selected** (35% of 25 MiB budget, 0 GPU overhead, full HarfBuzz Indic shaping) |
+| **`winit-skia-software`** (Skia CPU rasterizer) | **8.39 MiB** (`8,794,112 B`) | **9.35 MiB** (`9,805,824 B`) | **10.80 MiB** (`11,325,440 B`) | **27.26 ms** | Viable fallback (+524 KiB RAM, +13 MiB binary size) |
+| **`winit-skia`** (D3D/GPU Skia) | **108.80 MiB** (`114,081,792 B`) | **109.76 MiB** (`115,093,504 B`) | **269.43 MiB** (`282,517,504 B`) | **28.13 ms** | **Rejected** (D3D/GPU driver buffers exceed 25 MiB budget by 4.4x) |
+
+### 4.3 Architecture A (Single Process) vs Architecture B (Split Process) Lifecycle
+
+| Lifecycle Phase | Metric | Architecture A (Single Process) | Architecture B (Split Process) | Budget / Notes |
+|---|---|---|---|---|
+| **Phase 1: Cold Pre-UI Background** | Private Working Set | `1.77 MiB` (`1,859,584 B`) | **`0.72 MiB` (`757,760 B`)** | Target: `<= 3.00 MiB` |
+| *(10,000 DB entries, listener active)* | Private Commit | `2.57 MiB` (`2,699,264 B`) | **`1.21 MiB` (`1,273,856 B`)** | Arch B is 2.4x lighter |
+| **Phase 2: UI Open + 5 Pages Scrolled** | Aggregate Private WS | `8.10 MiB` (`8,495,104 B`) | **`8.76 MiB` (`9,183,232 B`)** | Target: `<= 25.00 MiB` (Both well under!) |
+| *(Thumbnails + text rendered)* | Popup Latency (Cold / Warm) | `10.0 ms` / `4.7 ms` | `35.6 ms` / **`31.4 ms`** | Both perceptually instant (`< 40 ms`) |
+| **Phase 3a: Post-UI-Close (`t = 0s .. 480s`)** | Private Working Set | **`3.70 – 3.96 MiB`** (`3,878,912 – 4,153,344 B`) | **`0.93 – 0.98 MiB`** (`974,848 – 1,024,000 B`) | **Arch A FAILS 3 MiB budget for 8+ min!** |
+| **Phase 3b: Post-UI-Close (`t = 600s` / 10 min)** | Private Working Set | `1.41 MiB` (`1,474,560 B`) | **`0.26 MiB` (`270,336 B`)** | Natural OS standby aging after 9 min |
+| **Phase 3b: Post-UI-Close (`t = 600s` / 10 min)** | Private Commit | `4.79 MiB` (`5,025,792 B`) | **`1.36 MiB` (`1,425,408 B`)** | Arch A retains `fontique`/`parley`/`winit` heaps permanently |
+| **Phase 3b: Post-UI-Close (`t = 600s` / 10 min)** | Total Working Set | `21.45 MiB` (`22,487,040 B`) | **`6.74 MiB` (`7,069,696 B`)** | Arch B unloads 100% of UI pages on dismiss |
+| **Phase 3: 600s Idle CPU Time** | Kernel + User CPU Delta | `0.000 ms` | **`0.000 ms`** | Both 100% event-driven (`WM_CLIPBOARDUPDATE` verified live) |
+
+### 4.4 Architectural Decision
+**Winner: Architecture B (Split Process: `clipvault.exe` pure-Win32 background daemon + `clipvault-ui.exe` on-demand Slint UI with `winit-software` renderer over local Named Pipe IPC).**
+- Architecture A retains `~3.8–4.0 MiB` Private Working Set for 8+ minutes after closing the UI (and `4.79 MiB` committed heap permanently) because `winit`, `fontique` font caches, and CRT arenas remain mapped in-process.
+- Architecture B reclaims 100% of UI memory immediately when the popup closes (`0.93 MiB` Private Working Set immediately after close, settling to `0.26 MiB` at 10 minutes), keeps aggregate open-UI RAM at `8.76 MiB` (nearly 3x below the `25.00 MiB` limit), isolates the background listener from any UI fault, and still opens in `31.4 ms`.
+
