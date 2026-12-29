@@ -1,0 +1,12 @@
+# Build artifacts
+/target/
+/dist/
+
+# Strictly isolated local tools, caches, CARGO_HOME, temp files, and benchmark competitors
+/.tools/
+
+# Local runtime databases and scratch artifacts
+*.db
+*.db-shm
+*.db-wal
+/bench-results/raw-temp/
