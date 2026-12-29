@@ -3,7 +3,9 @@
 pub mod blob_store;
 pub mod clipboard_win32;
 pub mod model;
+pub mod ole;
 pub mod parsers;
 pub mod privacy;
 pub mod restore;
+pub mod shell_thumb;
 pub mod storage;
