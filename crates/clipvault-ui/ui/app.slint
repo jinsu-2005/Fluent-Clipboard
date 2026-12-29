@@ -1,0 +1,1101 @@
+export struct UiCollectionItem {
+    id: int,
+    name: string,
+    count: int,
+}
+
+export struct UiHistoryItem {
+    id: int,
+    category: string,
+    category_badge: string,
+    title: string,
+    subtitle: string,
+    date_group: string,
+    show_date_header: bool,
+    is_pinned: bool,
+    is_favorite: bool,
+    is_sensitive: bool,
+    has_snapshot: bool,
+    has_thumb: bool,
+    thumb: image,
+}
+
+export struct UiGridPair {
+    left: UiHistoryItem,
+    has_right: bool,
+    right: UiHistoryItem,
+}
+
+export struct UiFileRow {
+    file_name: string,
+    original_path: string,
+    size_label: string,
+    status_label: string,
+    status_kind: int, // 0 = Available (green), 1 = Snapshot Ready (blue), 2 = Missing (red)
+}
+
+component ActionPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> dark: true;
+    callback clicked();
+
+    height: 28px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.primary ? #2563eb : (root.danger ? #dc2626 : (root.dark ? #323a4a : #cbd5e1));
+    background: touch.has-hover
+        ? (root.primary ? #1d4ed8 : (root.danger ? #b91c1c : (root.dark ? #2d3545 : #e2e8f0)))
+        : (root.primary ? #2563eb : (root.danger ? #991b1b : (root.dark ? #232936 : #f1f5f9)));
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: (root.primary || root.danger) ? #ffffff : (root.dark ? #e5e7eb : #1e293b);
+            font-size: 11.5px;
+            font-weight: root.primary ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component SidebarNavRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> dark: true;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 6px;
+    background: root.active
+        ? (root.dark ? #1e3a5f : #dbeafe)
+        : (touch.has-hover ? (root.dark ? #252b38 : #e8edf5) : transparent);
+
+    HorizontalLayout {
+        spacing: 8px;
+        padding-left: 8px;
+        padding-right: 8px;
+
+        Rectangle {
+            width: 3px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 2px;
+            background: root.active ? #3b82f6 : transparent;
+        }
+
+        Text {
+            text: root.label;
+            color: root.active
+                ? (root.dark ? #ffffff : #1d4ed8)
+                : (root.dark ? #d1d5db : #334155);
+            font-size: 12.5px;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "ClipVault";
+    preferred-width: 980px;
+    preferred-height: 620px;
+    min-width: 780px;
+    min-height: 480px;
+
+    in-out property <bool> dark_theme: true;
+    in-out property <bool> monitoring_enabled: true;
+    in-out property <bool> paused: false;
+    in-out property <bool> show_consent_modal: false;
+    in-out property <bool> show_settings_modal: false;
+    in-out property <bool> grid_mode: false;
+
+    in-out property <string> active_filter_key: "all";
+    in-out property <int> active_collection_id: -1;
+    in-out property <string> search_text: "";
+    in-out property <string> new_collection_name: "";
+
+    in property <string> status_banner: "";
+    in property <string> shortcut_label: "Ctrl+Shift+V";
+    in property <string> shortcut_conflict_warning: "";
+    in property <string> page_summary: "0 items";
+    in property <bool> can_prev_page: false;
+    in property <bool> can_next_page: false;
+    in property <string> vault_path_label: "";
+
+    // Settings state
+    in-out property <bool> set_respect_os_signals: true;
+    in-out property <bool> set_strict_cloud_signal: false;
+    in-out property <bool> set_encrypt_dpapi: false;
+    in-out property <string> set_excluded_apps_csv: "";
+    in-out property <string> set_shortcut_input: "Ctrl+Shift+V";
+
+    // Data models
+    in property <[UiCollectionItem]> collections;
+    in property <[UiHistoryItem]> history_items;
+    in property <[UiGridPair]> grid_pairs;
+    in-out property <int> selected_item_id: -1;
+
+    // Inspector preview properties
+    in property <bool> has_selection: false;
+    in property <string> detail_category: "";
+    in property <string> detail_title: "";
+    in property <string> detail_meta: "";
+    in property <string> detail_source_url: "";
+    in property <string> detail_text_body: "";
+    in property <bool> detail_is_pinned: false;
+    in property <bool> detail_is_favorite: false;
+    in property <bool> detail_is_sensitive: false;
+    in property <bool> detail_cloud_restricted: false;
+    in property <bool> detail_is_text_or_link: false;
+    in property <bool> detail_is_files_or_video: false;
+    in property <bool> detail_is_video: false;
+    in property <bool> detail_has_snapshot: false;
+    in property <bool> detail_has_image: false;
+    in property <image> detail_image;
+    in property <[UiFileRow]> detail_files;
+
+    // Palette helpers
+    property <color> bg_win: root.dark_theme ? #12151c : #f1f5f9;
+    property <color> bg_pane: root.dark_theme ? #191d26 : #ffffff;
+    property <color> bg_card: root.dark_theme ? #222733 : #f8fafc;
+    property <color> bg_card_hover: root.dark_theme ? #2a3140 : #eef2f7;
+    property <color> bg_selected: root.dark_theme ? #1e3a5f : #dbeafe;
+    property <color> fg_primary: root.dark_theme ? #f3f4f6 : #0f172a;
+    property <color> fg_secondary: root.dark_theme ? #9ca3af : #475569;
+    property <color> border_col: root.dark_theme ? #2a303e : #dbe2ec;
+
+    background: root.bg_win;
+
+    // Callbacks
+    callback select_filter(string, int);
+    callback search_changed(string);
+    callback select_item(int);
+    callback navigate_delta(int);
+    callback prev_page();
+    callback next_page();
+    callback quick_paste_selected();
+    callback copy_selected_to_clipboard(bool);
+    callback toggle_pin_selected();
+    callback toggle_favorite_selected();
+    callback snapshot_selected_files();
+    callback load_selected_video_thumbnail();
+    callback delete_selected();
+    callback assign_selected_to_active_collection();
+    callback create_collection_requested(string);
+    callback toggle_pause_requested();
+    callback toggle_theme_requested();
+    callback accept_privacy_consent(bool);
+    callback save_settings_requested();
+    callback clear_unpinned_requested();
+    callback dismiss_requested();
+
+    init => {
+        search_input.focus();
+    }
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+
+        // =====================================================================
+        // REGION 1: SIDEBAR
+        // =====================================================================
+        Rectangle {
+            width: 204px;
+            background: root.bg_pane;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: root.border_col;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+
+                // App Header & Monitoring Badge
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "ClipVault";
+                        color: root.fg_primary;
+                        font-size: 16px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Rectangle {
+                        height: 22px;
+                        width: 64px;
+                        border-radius: 11px;
+                        background: !root.monitoring_enabled ? #4b5563 : (root.paused ? #b45309 : #15803d);
+                        Text {
+                            text: !root.monitoring_enabled ? "Off" : (root.paused ? "Paused" : "Active");
+                            color: #ffffff;
+                            font-size: 10.5px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => { root.toggle_pause_requested(); }
+                        }
+                    }
+                }
+
+                // Quick Sidebar Controls
+                HorizontalLayout {
+                    spacing: 6px;
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    ActionPill {
+                        label: root.paused ? "Resume" : "Pause";
+                        dark: root.dark_theme;
+                        horizontal-stretch: 1;
+                        clicked => { root.toggle_pause_requested(); }
+                    }
+                    ActionPill {
+                        label: root.dark_theme ? "Light" : "Dark";
+                        dark: root.dark_theme;
+                        clicked => { root.toggle_theme_requested(); }
+                    }
+                    ActionPill {
+                        label: "Settings";
+                        dark: root.dark_theme;
+                        clicked => { root.show_settings_modal = true; }
+                    }
+                }
+
+                Rectangle { height: 1px; background: root.border_col; }
+
+                SidebarNavRow { label: "All History"; active: root.active_filter_key == "all"; dark: root.dark_theme; clicked => { root.select_filter("all", -1); } }
+                SidebarNavRow { label: "Text & Code"; active: root.active_filter_key == "text"; dark: root.dark_theme; clicked => { root.select_filter("text", -1); } }
+                SidebarNavRow { label: "Images"; active: root.active_filter_key == "images"; dark: root.dark_theme; clicked => { root.select_filter("images", -1); } }
+                SidebarNavRow { label: "Screenshots"; active: root.active_filter_key == "screenshots"; dark: root.dark_theme; clicked => { root.select_filter("screenshots", -1); } }
+                SidebarNavRow { label: "Files & Folders"; active: root.active_filter_key == "files"; dark: root.dark_theme; clicked => { root.select_filter("files", -1); } }
+                SidebarNavRow { label: "Videos"; active: root.active_filter_key == "videos"; dark: root.dark_theme; clicked => { root.select_filter("videos", -1); } }
+                SidebarNavRow { label: "Links"; active: root.active_filter_key == "links"; dark: root.dark_theme; clicked => { root.select_filter("links", -1); } }
+                SidebarNavRow { label: "Favorites"; active: root.active_filter_key == "favorites"; dark: root.dark_theme; clicked => { root.select_filter("favorites", -1); } }
+                SidebarNavRow { label: "Pinned"; active: root.active_filter_key == "pinned"; dark: root.dark_theme; clicked => { root.select_filter("pinned", -1); } }
+
+                Rectangle { height: 1px; background: root.border_col; }
+
+                Text {
+                    text: "COLLECTIONS";
+                    color: root.fg_secondary;
+                    font-size: 10.5px;
+                    font-weight: 700;
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 3px;
+                        for col in root.collections : SidebarNavRow {
+                            label: col.name + " (" + col.count + ")";
+                            active: root.active_filter_key == "collection" && root.active_collection_id == col.id;
+                            dark: root.dark_theme;
+                            clicked => { root.select_filter("collection", col.id); }
+                        }
+                    }
+                }
+
+                // New Collection Input
+                HorizontalLayout {
+                    spacing: 4px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 26px;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: root.border_col;
+                        background: root.bg_card;
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            col_input := TextInput {
+                                text <=> root.new_collection_name;
+                                color: root.fg_primary;
+                                font-size: 11.5px;
+                                vertical-alignment: center;
+                                accepted => {
+                                    if (self.text != "") {
+                                        root.create_collection_requested(self.text);
+                                        self.text = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ActionPill {
+                        label: "+";
+                        dark: root.dark_theme;
+                        clicked => {
+                            if (root.new_collection_name != "") {
+                                root.create_collection_requested(root.new_collection_name);
+                                root.new_collection_name = "";
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.shortcut_conflict_warning != ""
+                        ? ("Shortcut conflict: " + root.shortcut_label)
+                        : ("Shortcut: " + root.shortcut_label);
+                    color: root.shortcut_conflict_warning != "" ? #f59e0b : root.fg_secondary;
+                    font-size: 10.5px;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // =====================================================================
+        // REGION 2: VIRTUALIZED HISTORY LIST / VISUAL GRID
+        // =====================================================================
+        Rectangle {
+            horizontal-stretch: 1.45;
+            background: root.bg_pane;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: root.border_col;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                // Search & View Mode Bar
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 34px;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        border-color: search_input.has-focus ? #3b82f6 : root.border_col;
+                        background: root.bg_card;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 6px;
+
+                            Z := Rectangle {
+                                horizontal-stretch: 1;
+                                if root.search_text == "" : Text {
+                                    text: "Search history (FTS5) — ↑↓ navigate, Enter paste, Esc close";
+                                    color: root.fg_secondary;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                                search_input := TextInput {
+                                    width: 100%;
+                                    height: 100%;
+                                    text <=> root.search_text;
+                                    color: root.fg_primary;
+                                    font-size: 12.5px;
+                                    vertical-alignment: center;
+                                    edited => {
+                                        root.search_changed(self.text);
+                                    }
+                                    key-pressed(event) => {
+                                        if (event.text == Key.DownArrow) {
+                                            root.navigate_delta(1);
+                                            return accept;
+                                        }
+                                        if (event.text == Key.UpArrow) {
+                                            root.navigate_delta(-1);
+                                            return accept;
+                                        }
+                                        if (event.text == Key.Escape) {
+                                            if (root.show_settings_modal) {
+                                                root.show_settings_modal = false;
+                                            } else {
+                                                root.dismiss_requested();
+                                            }
+                                            return accept;
+                                        }
+                                        if (event.text == Key.Return) {
+                                            root.quick_paste_selected();
+                                            return accept;
+                                        }
+                                        if (event.modifiers.control && (event.text == "p" || event.text == "P")) {
+                                            root.toggle_pin_selected();
+                                            return accept;
+                                        }
+                                        if (event.modifiers.control && (event.text == "d" || event.text == "D")) {
+                                            root.toggle_favorite_selected();
+                                            return accept;
+                                        }
+                                        return reject;
+                                    }
+                                }
+                            }
+
+                            if root.search_text != "" : ActionPill {
+                                label: "Clear";
+                                dark: root.dark_theme;
+                                clicked => {
+                                    root.search_text = "";
+                                    root.search_changed("");
+                                    search_input.focus();
+                                }
+                            }
+                        }
+                    }
+
+                    ActionPill {
+                        label: root.grid_mode ? "List View" : "Grid View";
+                        dark: root.dark_theme;
+                        clicked => { root.grid_mode = !root.grid_mode; }
+                    }
+                }
+
+                // Pagination & Status Strip
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.status_banner != "" ? (root.page_summary + "  •  " + root.status_banner) : root.page_summary;
+                        color: root.fg_secondary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    if root.can_prev_page : ActionPill {
+                        label: "< Prev";
+                        dark: root.dark_theme;
+                        clicked => { root.prev_page(); }
+                    }
+                    if root.can_next_page : ActionPill {
+                        label: "Next >";
+                        dark: root.dark_theme;
+                        clicked => { root.next_page(); }
+                    }
+                }
+
+                // History Viewport
+                Flickable {
+                    vertical-stretch: 1;
+
+                    if !root.grid_mode : VerticalLayout {
+                        spacing: 6px;
+                        alignment: start;
+
+                        for row in root.history_items : VerticalLayout {
+                            spacing: 4px;
+                            if row.show_date_header : Text {
+                                text: row.date_group;
+                                color: root.fg_secondary;
+                                font-size: 10.5px;
+                                font-weight: 700;
+                            }
+
+                            Rectangle {
+                                height: row.has_thumb ? 74px : 56px;
+                                border-radius: 7px;
+                                border-width: 1px;
+                                border-color: row.id == root.selected_item_id ? #3b82f6 : root.border_col;
+                                background: row.id == root.selected_item_id
+                                    ? root.bg_selected
+                                    : (row_touch.has-hover ? root.bg_card_hover : root.bg_card);
+
+                                HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 10px;
+
+                                    if row.has_thumb : Rectangle {
+                                        width: 84px;
+                                        height: 58px;
+                                        border-radius: 5px;
+                                        clip: true;
+                                        background: #0f172a;
+                                        Image {
+                                            width: 100%;
+                                            height: 100%;
+                                            source: row.thumb;
+                                            image-fit: cover;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            Rectangle {
+                                                height: 18px;
+                                                border-radius: 4px;
+                                                background: root.dark_theme ? #313a4d : #e2e8f0;
+                                                HorizontalLayout {
+                                                    padding-left: 5px;
+                                                    padding-right: 5px;
+                                                    Text {
+                                                        text: row.category_badge;
+                                                        color: root.fg_primary;
+                                                        font-size: 10px;
+                                                        font-weight: 700;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                            Text {
+                                                text: row.title;
+                                                color: root.fg_primary;
+                                                font-size: 12.5px;
+                                                font-weight: 500;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                                vertical-alignment: center;
+                                            }
+                                            if row.is_pinned : Text { text: "PIN"; color: #60a5fa; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                                            if row.is_favorite : Text { text: "★"; color: #fbbf24; font-size: 12px; vertical-alignment: center; }
+                                            if row.has_snapshot : Text { text: "SNAP"; color: #34d399; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                                            if row.is_sensitive : Text { text: "DPAPI"; color: #f87171; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                                        }
+
+                                        Text {
+                                            text: row.subtitle;
+                                            color: root.fg_secondary;
+                                            font-size: 11px;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+
+                                row_touch := TouchArea {
+                                    clicked => {
+                                        root.select_item(row.id);
+                                        search_input.focus();
+                                    }
+                                    double-clicked => {
+                                        root.select_item(row.id);
+                                        root.quick_paste_selected();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.grid_mode : VerticalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        for pair in root.grid_pairs : HorizontalLayout {
+                            spacing: 8px;
+
+                            // Left Grid Card
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 158px;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: pair.left.id == root.selected_item_id ? #3b82f6 : root.border_col;
+                                background: pair.left.id == root.selected_item_id ? root.bg_selected : root.bg_card;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 6px;
+                                    if pair.left.has_thumb : Rectangle {
+                                        height: 92px;
+                                        border-radius: 5px;
+                                        clip: true;
+                                        background: #0f172a;
+                                        Image { width: 100%; height: 100%; source: pair.left.thumb; image-fit: cover; }
+                                    }
+                                    Text {
+                                        text: "[" + pair.left.category_badge + "] " + pair.left.title;
+                                        color: root.fg_primary;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        wrap: word-wrap;
+                                        overflow: elide;
+                                        vertical-stretch: 1;
+                                    }
+                                    Text {
+                                        text: pair.left.subtitle;
+                                        color: root.fg_secondary;
+                                        font-size: 10.5px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                TouchArea {
+                                    clicked => { root.select_item(pair.left.id); search_input.focus(); }
+                                    double-clicked => { root.select_item(pair.left.id); root.quick_paste_selected(); }
+                                }
+                            }
+
+                            // Right Grid Card
+                            if pair.has_right : Rectangle {
+                                horizontal-stretch: 1;
+                                height: 158px;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: pair.right.id == root.selected_item_id ? #3b82f6 : root.border_col;
+                                background: pair.right.id == root.selected_item_id ? root.bg_selected : root.bg_card;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 6px;
+                                    if pair.right.has_thumb : Rectangle {
+                                        height: 92px;
+                                        border-radius: 5px;
+                                        clip: true;
+                                        background: #0f172a;
+                                        Image { width: 100%; height: 100%; source: pair.right.thumb; image-fit: cover; }
+                                    }
+                                    Text {
+                                        text: "[" + pair.right.category_badge + "] " + pair.right.title;
+                                        color: root.fg_primary;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        wrap: word-wrap;
+                                        overflow: elide;
+                                        vertical-stretch: 1;
+                                    }
+                                    Text {
+                                        text: pair.right.subtitle;
+                                        color: root.fg_secondary;
+                                        font-size: 10.5px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                TouchArea {
+                                    clicked => { root.select_item(pair.right.id); search_input.focus(); }
+                                    double-clicked => { root.select_item(pair.right.id); root.quick_paste_selected(); }
+                                }
+                            }
+                            if !pair.has_right : Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // REGION 3: PREVIEW & ACTIONS INSPECTOR
+        // =====================================================================
+        Rectangle {
+            width: 334px;
+            background: root.bg_pane;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: root.border_col;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                if !root.has_selection : VerticalLayout {
+                    alignment: center;
+                    vertical-stretch: 1;
+                    Text {
+                        text: "Select a clipboard entry to preview or restore";
+                        color: root.fg_secondary;
+                        font-size: 12.5px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if root.has_selection : VerticalLayout {
+                    spacing: 8px;
+                    vertical-stretch: 1;
+
+                    Text {
+                        text: root.detail_category;
+                        color: #3b82f6;
+                        font-size: 10.5px;
+                        font-weight: 700;
+                    }
+
+                    Text {
+                        text: root.detail_title;
+                        color: root.fg_primary;
+                        font-size: 13.5px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: root.detail_meta;
+                        color: root.fg_secondary;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+
+                    if root.detail_cloud_restricted || root.detail_is_sensitive : HorizontalLayout {
+                        spacing: 6px;
+                        if root.detail_is_sensitive : Text {
+                            text: "Protected (DPAPI, omitted from FTS5)";
+                            color: #f87171;
+                            font-size: 10.5px;
+                            font-weight: 600;
+                        }
+                        if root.detail_cloud_restricted : Text {
+                            text: "OS Cloud-Restricted (Local Only)";
+                            color: #fbbf24;
+                            font-size: 10.5px;
+                            font-weight: 600;
+                        }
+                    }
+
+                    // Primary Restoration Actions
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ActionPill {
+                            label: "Quick Paste (Enter)";
+                            primary: true;
+                            dark: root.dark_theme;
+                            horizontal-stretch: 1;
+                            clicked => { root.quick_paste_selected(); }
+                        }
+                        ActionPill {
+                            label: "Copy Only";
+                            dark: root.dark_theme;
+                            clicked => { root.copy_selected_to_clipboard(false); }
+                        }
+                        if root.detail_is_text_or_link : ActionPill {
+                            label: "Plain";
+                            dark: root.dark_theme;
+                            clicked => { root.copy_selected_to_clipboard(true); }
+                        }
+                    }
+
+                    // Secondary Organization & File Snapshot Actions
+                    HorizontalLayout {
+                        spacing: 5px;
+                        ActionPill {
+                            label: root.detail_is_pinned ? "Unpin" : "Pin";
+                            dark: root.dark_theme;
+                            clicked => { root.toggle_pin_selected(); }
+                        }
+                        ActionPill {
+                            label: root.detail_is_favorite ? "★ Saved" : "☆ Fav";
+                            dark: root.dark_theme;
+                            clicked => { root.toggle_favorite_selected(); }
+                        }
+                        if root.active_filter_key == "collection" && root.active_collection_id >= 0 : ActionPill {
+                            label: "+ To Col";
+                            dark: root.dark_theme;
+                            clicked => { root.assign_selected_to_active_collection(); }
+                        }
+                        ActionPill {
+                            label: "Delete";
+                            danger: true;
+                            dark: root.dark_theme;
+                            clicked => { root.delete_selected(); }
+                        }
+                    }
+
+                    if root.detail_is_files_or_video : HorizontalLayout {
+                        spacing: 6px;
+                        if !root.detail_has_snapshot : ActionPill {
+                            label: "Create Managed Snapshot";
+                            dark: root.dark_theme;
+                            horizontal-stretch: 1;
+                            clicked => { root.snapshot_selected_files(); }
+                        }
+                        if root.detail_is_video && !root.detail_has_image : ActionPill {
+                            label: "Load Video Preview";
+                            dark: root.dark_theme;
+                            horizontal-stretch: 1;
+                            clicked => { root.load_selected_video_thumbnail(); }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: root.border_col; }
+
+                    // Visual Image / Video Preview
+                    if root.detail_has_image : Rectangle {
+                        height: 184px;
+                        border-radius: 7px;
+                        background: #0b0e14;
+                        border-width: 1px;
+                        border-color: root.border_col;
+                        clip: true;
+                        Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.detail_image;
+                            image-fit: contain;
+                        }
+                    }
+
+                    // File Selection Availability Table
+                    if root.detail_is_files_or_video : Flickable {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            for f in root.detail_files : Rectangle {
+                                height: 48px;
+                                border-radius: 6px;
+                                background: root.bg_card;
+                                border-width: 1px;
+                                border-color: root.border_col;
+                                VerticalLayout {
+                                    padding: 6px;
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Text {
+                                            text: f.file_name + " (" + f.size_label + ")";
+                                            color: root.fg_primary;
+                                            font-size: 11.5px;
+                                            font-weight: 600;
+                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                        }
+                                        Text {
+                                            text: f.status_label;
+                                            color: f.status_kind == 0 ? #22c55e : (f.status_kind == 1 ? #60a5fa : #ef4444);
+                                            font-size: 10.5px;
+                                            font-weight: 700;
+                                        }
+                                    }
+                                    Text {
+                                        text: f.original_path;
+                                        color: root.fg_secondary;
+                                        font-size: 10px;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Text / URL / Code Content Preview
+                    if !root.detail_is_files_or_video : Flickable {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            if root.detail_source_url != "" : Text {
+                                text: "Source URL: " + root.detail_source_url;
+                                color: #60a5fa;
+                                font-size: 10.5px;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: root.detail_text_body;
+                                color: root.fg_primary;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // FIRST-RUN EXPLICIT PRIVACY DISCLOSURE MODAL
+    // =========================================================================
+    if root.show_consent_modal : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000b8;
+        TouchArea {} // modal backdrop blocker
+
+        Rectangle {
+            width: 520px;
+            height: 310px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: root.border_col;
+            background: root.bg_pane;
+
+            VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+
+                Text {
+                    text: "Enable Local Clipboard Monitoring?";
+                    color: root.fg_primary;
+                    font-size: 17px;
+                    font-weight: 700;
+                }
+
+                Text {
+                    text: "ClipVault monitors items you copy only after your explicit permission:\n\n• 100% Local-Only: Stored in " + root.vault_path_label + " — no account, no cloud, zero telemetry.\n• Privacy Exclusions: Automatically skips items marked ExcludeClipboardContentFromMonitorProcessing or copied from KeePassXC, 1Password, Bitwarden, and Windows Security.\n• Full Control: Pause monitoring, exclude apps, enable Windows DPAPI payload encryption, or clear history at any time.";
+                    color: root.fg_secondary;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+                    ActionPill {
+                        label: "Keep Off (Browse Only)";
+                        dark: root.dark_theme;
+                        clicked => {
+                            root.show_consent_modal = false;
+                            root.accept_privacy_consent(false);
+                        }
+                    }
+                    ActionPill {
+                        label: "Enable Local Monitoring";
+                        primary: true;
+                        dark: root.dark_theme;
+                        clicked => {
+                            root.show_consent_modal = false;
+                            root.accept_privacy_consent(true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // PRIVACY, SHORTCUT & STORAGE SETTINGS MODAL
+    // =========================================================================
+    if root.show_settings_modal : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000b0;
+        TouchArea {}
+
+        Rectangle {
+            width: 540px;
+            height: 410px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: root.border_col;
+            background: root.bg_pane;
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+
+                Text {
+                    text: "Privacy, Security & Shortcut Settings";
+                    color: root.fg_primary;
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    ActionPill {
+                        label: root.set_respect_os_signals ? "[✓] Respect OS Exclusion Formats" : "[ ] Respect OS Exclusion Formats";
+                        dark: root.dark_theme;
+                        clicked => { root.set_respect_os_signals = !root.set_respect_os_signals; }
+                    }
+                    ActionPill {
+                        label: root.set_strict_cloud_signal ? "[✓] Skip Cloud-Restricted Clips" : "[ ] Skip Cloud-Restricted Clips";
+                        dark: root.dark_theme;
+                        clicked => { root.set_strict_cloud_signal = !root.set_strict_cloud_signal; }
+                    }
+                }
+
+                ActionPill {
+                    label: root.set_encrypt_dpapi
+                        ? "[✓] Encrypt Stored Blobs with Windows DPAPI (Sensitive items omit plaintext FTS5)"
+                        : "[ ] Encrypt Stored Blobs with Windows DPAPI";
+                    dark: root.dark_theme;
+                    clicked => { root.set_encrypt_dpapi = !root.set_encrypt_dpapi; }
+                }
+
+                Text { text: "Excluded Executables (comma-separated):"; color: root.fg_secondary; font-size: 11.5px; }
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.border_col;
+                    background: root.bg_card;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        TextInput {
+                            text <=> root.set_excluded_apps_csv;
+                            color: root.fg_primary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Text { text: "Global Shortcut (requires 2+ modifiers, e.g. Ctrl+Shift+V):"; color: root.fg_secondary; font-size: 11.5px; }
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.border_col;
+                    background: root.bg_card;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        TextInput {
+                            text <=> root.set_shortcut_input;
+                            color: root.fg_primary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                if root.shortcut_conflict_warning != "" : Text {
+                    text: root.shortcut_conflict_warning;
+                    color: #f59e0b;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    ActionPill {
+                        label: "Clear Unpinned History";
+                        danger: true;
+                        dark: root.dark_theme;
+                        clicked => { root.clear_unpinned_requested(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    ActionPill {
+                        label: "Cancel";
+                        dark: root.dark_theme;
+                        clicked => { root.show_settings_modal = false; }
+                    }
+                    ActionPill {
+                        label: "Save Settings";
+                        primary: true;
+                        dark: root.dark_theme;
+                        clicked => {
+                            root.save_settings_requested();
+                            root.show_settings_modal = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

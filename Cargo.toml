@@ -3,6 +3,9 @@ resolver = "2"
 members = [
     "crates/clipvault-proto",
     "crates/clipvault-core",
+    "crates/clipvault-ipc",
+    "crates/clipvault-ui",
+    "crates/clipvault-host",
 ]
 
 [workspace.package]
