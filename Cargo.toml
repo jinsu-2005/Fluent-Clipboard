@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/clipvault-proto",
+    "crates/clipvault-core",
 ]
 
 [workspace.package]
@@ -42,6 +43,7 @@ slint = { version = "1.19.1", default-features = false, features = [
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "ico"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+blake3 = { version = "1.5", features = ["pure"] }
 
 [profile.release]
 opt-level = "z"
