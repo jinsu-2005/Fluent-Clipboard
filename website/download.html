@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Download Fluent Clipboard for Windows 11</title>
-  <meta name="description" content="Download Fluent Clipboard v1.0.0 Windows 11 installer (.exe) or MSIX package." />
+  <title>Download — Fluent Clipboard</title>
+  <meta name="description" content="Download Fluent Clipboard v1.0.0 for Windows 11 (x64). Per-user installer, MSIX package, and Microsoft Store (launching soon)." />
   <link rel="icon" href="assets/fluent-clipboard.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,10 +16,11 @@
         <span>Fluent Clipboard</span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
+        <a href="./#features">Features</a>
         <a href="./#widget">Widget</a>
         <a href="./#demo">Demo</a>
-        <a href="./#performance">Performance</a>
         <a href="download.html" aria-current="page">Download</a>
+        <a href="support.html">Support</a>
         <a href="https://github.com/jinsu-2005/Fluent-Clipboard" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
@@ -28,9 +29,8 @@
   <main>
     <section class="hero">
       <div class="wrap">
-        <span class="kicker">Latest Release · v1.0.0</span>
         <h1>Download Fluent Clipboard</h1>
-        <p class="lead">Per-user installation for Windows 11 (x64) with zero background telemetry and zero account requirements.</p>
+        <p class="lead">Windows 11 (64-bit). Free, open source, and 100% offline. Latest release: <strong>v1.0.0</strong>.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe">
             Windows Installer (.exe)
@@ -38,9 +38,9 @@
           <a class="btn" href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-1.0.0-x64.msix">
             MSIX Package (.msix)
           </a>
-          <a class="btn" href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest">
-            Release Notes &amp; Checksums
-          </a>
+          <span class="store-badge" title="Microsoft Store — Launching Soon">
+            <img src="assets/ms-store-launching-soon.svg" alt="Microsoft Store — Launching Soon" />
+          </span>
         </div>
       </div>
     </section>
@@ -50,26 +50,31 @@
         <table>
           <thead>
             <tr>
-              <th>Package</th>
-              <th>Format</th>
-              <th>Notes</th>
+              <th>Channel</th>
+              <th>File</th>
+              <th>Details</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td><strong>Recommended Setup</strong></td>
+              <td><strong>Recommended Installer</strong></td>
               <td><code>FluentClipboard-Setup-1.0.0.exe</code></td>
-              <td>Non-admin per-user Inno Setup installer for Windows 11 (64-bit).</td>
+              <td>Per-user Windows 11 (x64) setup. No admin needed.</td>
             </tr>
             <tr>
-              <td><strong>Modern App Package</strong></td>
+              <td><strong>MSIX Package</strong></td>
               <td><code>FluentClipboard-1.0.0-x64.msix</code></td>
-              <td>Clean Windows app package; check <code>SHA256SUMS.txt</code> on GitHub Releases.</td>
+              <td>Standard Windows app package.</td>
+            </tr>
+            <tr>
+              <td><strong>Checksums</strong></td>
+              <td><a href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/SHA256SUMS.txt"><code>SHA256SUMS.txt</code></a></td>
+              <td>Verify file integrity before installing.</td>
             </tr>
             <tr>
               <td><strong>Microsoft Store</strong></td>
               <td>Launching Soon</td>
-              <td>Store packaging ready; submission in progress.</td>
+              <td>Store listing in review.</td>
             </tr>
           </tbody>
         </table>
@@ -78,9 +83,19 @@
   </main>
 
   <footer>
-    <div class="wrap footer-row">
-      <span>Fluent Clipboard · GNU GPL v3.0</span>
-      <span><a href="./">Back to Home</a></span>
+    <div class="wrap">
+      <div class="footer-links">
+        <a href="./">Home</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms &amp; License</a>
+        <a href="support.html">Support</a>
+        <a href="https://github.com/jinsu-2005/Fluent-Clipboard/releases" target="_blank" rel="noopener">All Releases</a>
+        <a href="https://github.com/jinsu-2005/Fluent-Clipboard" target="_blank" rel="noopener">GitHub</a>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 Jinsu J. All rights reserved.</span>
+        <span>GNU GPL v3.0 · Windows 11 (x64)</span>
+      </div>
     </div>
   </footer>
 </body>
