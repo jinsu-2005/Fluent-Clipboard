@@ -3,7 +3,6 @@
 
 use clipvault_core::storage::SidebarFilter;
 use clipvault_ipc::{call_ipc, IpcRequest, IpcResponse};
-use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HANDLE;
@@ -42,7 +41,7 @@ fn set_live_clipboard_utf16(text: &str) {
 #[test]
 fn host_daemon_captures_live_clipboard_events_and_serves_fts5_ipc() {
     let exe = env!("CARGO_BIN_EXE_clipvault");
-    let vault_dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_host_daemon_e2e");
+    let vault_dir = std::env::temp_dir().join("clipvault_test_host_daemon_e2e");
     let _ = std::fs::remove_dir_all(&vault_dir);
     let pipe = format!(r"\\.\pipe\ClipVault_HostE2E_{}", std::process::id());
 

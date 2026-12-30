@@ -306,14 +306,13 @@ mod tests {
     };
     use crate::parsers::{build_cf_hdrop, build_cf_html, inspect_file_entries};
     use crate::storage::{ConnectionMode, VaultStorage};
-    use std::path::PathBuf;
 
     #[test]
     fn restores_missing_deleted_file_via_managed_snapshot_to_live_windows_clipboard() {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_restore_snapshot");
+        let dir = std::env::temp_dir().join("clipvault_test_restore_snapshot");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
@@ -388,7 +387,7 @@ mod tests {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_restore_rich");
+        let dir = std::env::temp_dir().join("clipvault_test_restore_rich");
         let _ = std::fs::remove_dir_all(&dir);
         let vault = VaultStorage::open(&dir, ConnectionMode::OpenOnDemand).unwrap();
         let policy = PrivacyConfig {

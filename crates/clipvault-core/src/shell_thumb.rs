@@ -144,11 +144,10 @@ pub fn extract_shell_thumbnail_png(
 mod tests {
     use super::*;
     use image::{ImageBuffer, Rgba};
-    use std::path::PathBuf;
 
     #[test]
     fn extracts_on_demand_shell_thumbnail_via_ishellitemimagefactory() {
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_shell_thumb");
+        let dir = std::env::temp_dir().join("clipvault_test_shell_thumb");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sample = dir.join("sample_media_frame.png");

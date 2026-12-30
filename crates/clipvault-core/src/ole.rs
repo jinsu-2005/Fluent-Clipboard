@@ -580,7 +580,7 @@ mod tests {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_ole_virtual");
+        let dir = std::env::temp_dir().join("clipvault_test_ole_virtual");
         let _ = std::fs::remove_dir_all(&dir);
         let staging = dir.join("staging");
         std::fs::create_dir_all(&staging).unwrap();

@@ -359,7 +359,8 @@ pub fn capture_from_system_clipboard(
     }
 
     let source_app_full = query_clipboard_owner_exe();
-    if is_app_excluded(&source_app_full, &policy.excluded_apps) {
+    if policy.respect_os_exclude_signals && is_app_excluded(&source_app_full, &policy.excluded_apps)
+    {
         tracker.last_captured_seq = seq_pre;
         return CaptureOutcome::ExcludedByApp(source_app_full);
     }
@@ -452,7 +453,7 @@ pub fn capture_from_system_clipboard(
                 let title = if files.len() == 1 {
                     files[0].file_name.clone()
                 } else {
-                    format!("{} (+{} more items)", files[0].file_name, files.len() - 1)
+                    format!("{} files selected", files.len())
                 };
                 let preview = files
                     .iter()
@@ -722,12 +723,7 @@ pub fn capture_from_system_clipboard(
             } else {
                 "Image"
             };
-            let title = format!(
-                "{label} {}x{} ({:.1} KiB)",
-                decoded.width,
-                decoded.height,
-                decoded.png_bytes.len() as f64 / 1024.0
-            );
+            let title = format!("{label} — {} × {}", decoded.width, decoded.height);
             let total_bytes = decoded.png_bytes.len() as u64;
 
             tracker.last_captured_seq = seq;
@@ -785,7 +781,6 @@ pub(crate) static GLOBAL_CLIPBOARD_TEST_LOCK: std::sync::Mutex<()> = std::sync::
 mod tests {
     use super::*;
     use crate::parsers::{build_cf_hdrop, build_cf_html};
-    use std::path::PathBuf;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
     use windows::Win32::System::Memory::{GlobalAlloc, GMEM_MOVEABLE};
@@ -929,7 +924,7 @@ mod tests {
             ..Default::default()
         };
 
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_live_hdrop");
+        let dir = std::env::temp_dir().join("clipvault_test_live_hdrop");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let vid = dir.join("recording_4k.mp4");

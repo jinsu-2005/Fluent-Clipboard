@@ -12,13 +12,8 @@ path = "src/main.rs"
 clipvault-core = { path = "../clipvault-core" }
 clipvault-ipc = { path = "../clipvault-ipc" }
 image.workspace = true
-slint = { version = "1.19.1", default-features = false, features = [
-    "std",
-    "backend-winit",
-    "renderer-software",
-    "accessibility",
-    "compat-1-2",
-] }
+windows.workspace = true
+slint.workspace = true
 
 [build-dependencies]
 slint-build = "1.19.1"

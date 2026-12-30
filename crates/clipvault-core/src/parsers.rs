@@ -758,7 +758,7 @@ mod tests {
 
     #[test]
     fn hdrop_roundtrips_multiple_files_folders_and_videos() {
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_hdrop_unit");
+        let dir = std::env::temp_dir().join("clipvault_test_hdrop_unit");
         let _ = std::fs::remove_dir_all(&dir);
         let sub = dir.join("SubFolder");
         std::fs::create_dir_all(&sub).unwrap();

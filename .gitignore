@@ -4,6 +4,7 @@
 
 # Strictly isolated local tools, caches, CARGO_HOME, temp files, and benchmark competitors
 /.tools/
+/UI Design/
 
 # Local runtime databases and scratch artifacts
 *.db

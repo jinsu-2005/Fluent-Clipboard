@@ -18,10 +18,16 @@ pub fn is_app_excluded(source_app: &str, excluded: &[String]) -> bool {
         .and_then(|s| s.to_str())
         .unwrap_or(trimmed)
         .to_ascii_lowercase();
+    let stem_lower = base_lower.strip_suffix(".exe").unwrap_or(&base_lower);
 
     excluded.iter().any(|entry| {
         let pat = entry.trim().to_ascii_lowercase();
-        !pat.is_empty() && (pat == base_lower || pat == full_lower || full_lower.ends_with(&pat))
+        let pat_stem = pat.strip_suffix(".exe").unwrap_or(&pat);
+        !pat.is_empty()
+            && (pat == base_lower
+                || pat == full_lower
+                || pat_stem == stem_lower
+                || full_lower.ends_with(&pat))
     })
 }
 
@@ -150,12 +156,17 @@ mod tests {
 
     #[test]
     fn matches_excluded_executables_case_insensitively_by_path_or_basename() {
-        let list = vec!["KeePassXC.exe".to_string(), "1password.exe".to_string()];
+        let list = vec![
+            "KeePassXC.exe".to_string(),
+            "1password.exe".to_string(),
+            "Bitwarden".to_string(),
+        ];
         assert!(is_app_excluded(
             r"C:\Program Files\KeePassXC\keepassxc.exe",
             &list
         ));
         assert!(is_app_excluded("1PASSWORD.EXE", &list));
+        assert!(is_app_excluded(r"C:\Apps\Bitwarden\Bitwarden.exe", &list));
         assert!(!is_app_excluded(r"C:\Windows\notepad.exe", &list));
     }
 

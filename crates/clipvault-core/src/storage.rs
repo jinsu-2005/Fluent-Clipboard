@@ -3,7 +3,7 @@
 use crate::blob_store::BlobStore;
 use crate::model::{CapturedClip, ContentCategory, FormatKind, PrivacyConfig};
 use rusqlite::backup::Backup;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -96,6 +96,9 @@ pub struct HistoryItemDetail {
     pub representations: Vec<StoredRepresentationMeta>,
     pub files: Vec<StoredFileDetail>,
     pub primary_image_path: Option<String>,
+    pub primary_image_blob_hash: Option<String>,
+    pub primary_image_encrypted: bool,
+    pub has_rich_text: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,6 +131,7 @@ pub struct VaultStorage {
     db_path: PathBuf,
     blobs: BlobStore,
     persistent_conn: Option<Mutex<Connection>>,
+    ui_session_conn: Mutex<Option<Connection>>,
 }
 
 fn now_epoch_ms() -> i64 {
@@ -172,10 +176,19 @@ pub fn sanitize_fts5_query(raw: &str) -> Option<String> {
     if tokens.is_empty() {
         return None;
     }
-    let joined = tokens
+    let limited: Vec<String> = tokens.into_iter().take(12).collect();
+    let last_idx = limited.len() - 1;
+    let joined = limited
         .into_iter()
-        .take(12)
-        .map(|t| format!("\"{}\"*", t.replace('"', "")))
+        .enumerate()
+        .map(|(i, t)| {
+            let escaped = t.replace('"', "");
+            if i == last_idx {
+                format!("\"{escaped}\"*")
+            } else {
+                format!("\"{escaped}\"")
+            }
+        })
         .collect::<Vec<_>>()
         .join(" AND ");
     Some(joined)
@@ -196,6 +209,22 @@ fn open_configured_sqlite(db_path: &Path) -> Result<Connection, String> {
          PRAGMA mmap_size = 0;",
     )
     .map_err(|e| format!("SQLite PRAGMA setup failed: {e}"))?;
+    Ok(conn)
+}
+
+fn open_readonly_bounded_sqlite(db_path: &Path) -> Result<Connection, String> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(db_path, flags)
+        .map_err(|e| format!("SQLite RO open failed: {e}"))?;
+    conn.busy_timeout(Duration::from_millis(2500))
+        .map_err(|e| e.to_string())?;
+    conn.execute_batch(
+        "PRAGMA cache_size = -512;
+         PRAGMA temp_store = FILE;
+         PRAGMA mmap_size = 0;
+         PRAGMA query_only = ON;",
+    )
+    .map_err(|e| format!("SQLite RO PRAGMA setup failed: {e}"))?;
     Ok(conn)
 }
 
@@ -326,6 +355,19 @@ fn verify_and_migrate(conn: &Connection) -> Result<(), String> {
         .map_err(|e| format!("Migration v2 failed: {e}"))?;
     }
 
+    if current_ver < 3 {
+        conn.execute_batch(
+            "BEGIN;
+            CREATE INDEX IF NOT EXISTS idx_items_special
+                ON items(id) WHERE is_pinned = 1 OR copy_count > 1;
+            INSERT INTO items_fts(items_fts, rank) VALUES('automerge', 2);
+            INSERT INTO items_fts(items_fts) VALUES('optimize');
+            INSERT INTO schema_migrations(version, applied_at) VALUES (3, strftime('%s','now') * 1000);
+            COMMIT;",
+        )
+        .map_err(|e| format!("Migration v3 failed: {e}"))?;
+    }
+
     Ok(())
 }
 
@@ -354,7 +396,50 @@ impl VaultStorage {
             db_path,
             blobs,
             persistent_conn,
+            ui_session_conn: Mutex::new(None),
         })
+    }
+
+    /// Opens a read-only WAL SQLite handle with a bounded 512 KiB page cache (`mmap_size = 0`)
+    /// intended for `clipvault-ui.exe` during its lifetime, returning all RAM on process exit.
+    pub fn open_read_only_bounded(vault_dir: &Path) -> Result<Self, String> {
+        let db_path = vault_dir.join("clipvault.db");
+        let blobs = BlobStore::new(vault_dir)?;
+        let ro_conn = open_readonly_bounded_sqlite(&db_path)?;
+        Ok(Self {
+            vault_dir: vault_dir.to_path_buf(),
+            db_path,
+            blobs,
+            persistent_conn: Some(Mutex::new(ro_conn)),
+            ui_session_conn: Mutex::new(None),
+        })
+    }
+
+    /// Toggles a UI-session-scoped bounded read connection (`cache_size = -512; mmap_size = 0`)
+    /// while `clipvault-ui.exe` is active; releases it immediately when the UI closes so idle daemon stays `OpenOnDemand`.
+    pub fn set_ui_session_active(&self, active: bool) {
+        if self.persistent_conn.is_some() {
+            return;
+        }
+        let Ok(mut guard) = self.ui_session_conn.lock() else {
+            return;
+        };
+        if active {
+            if guard.is_none() {
+                if let Ok(conn) = open_readonly_bounded_sqlite(&self.db_path) {
+                    *guard = Some(conn);
+                }
+            }
+        } else {
+            *guard = None;
+        }
+    }
+
+    pub fn is_ui_session_active(&self) -> bool {
+        self.ui_session_conn
+            .lock()
+            .map(|g| g.is_some())
+            .unwrap_or(false)
     }
 
     pub fn vault_dir(&self) -> &Path {
@@ -363,6 +448,17 @@ impl VaultStorage {
 
     pub fn db_path(&self) -> &Path {
         &self.db_path
+    }
+
+    /// Compacts FTS5 inverted-index segments and runs a passive WAL checkpoint for sub-2ms queries.
+    pub fn optimize_search_index(&self) -> Result<(), String> {
+        self.with_conn(|conn| {
+            conn.execute_batch(
+                "INSERT INTO items_fts(items_fts) VALUES('optimize');
+                 PRAGMA wal_checkpoint(PASSIVE);",
+            )
+            .map_err(|e| format!("FTS5 optimize failed: {e}"))
+        })
     }
 
     pub fn blobs(&self) -> &BlobStore {
@@ -384,8 +480,27 @@ impl VaultStorage {
         }
     }
 
+    fn with_read_conn<T, F>(&self, f: F) -> Result<T, String>
+    where
+        F: FnOnce(&Connection) -> Result<T, String>,
+    {
+        if let Some(ref mtx) = self.persistent_conn {
+            let guard = mtx
+                .lock()
+                .map_err(|_| "SQLite mutex poisoned".to_string())?;
+            return f(&guard);
+        }
+        if let Ok(guard) = self.ui_session_conn.lock() {
+            if let Some(ref ro_conn) = *guard {
+                return f(ro_conn);
+            }
+        }
+        let conn = open_configured_sqlite(&self.db_path)?;
+        f(&conn)
+    }
+
     pub fn load_privacy_config(&self) -> Result<PrivacyConfig, String> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let json_opt: Option<String> = conn
                 .query_row(
                     "SELECT value FROM app_settings WHERE key = 'privacy_config'",
@@ -415,7 +530,7 @@ impl VaultStorage {
     }
 
     pub fn load_setting(&self, key: &str) -> Result<Option<String>, String> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             conn.query_row(
                 "SELECT value FROM app_settings WHERE key = ?1",
                 params![key],
@@ -758,21 +873,32 @@ impl VaultStorage {
                 }
             }
             Some(fts_q) => {
-                let (where_clause, col_param) = Self::fts_filter_clause(filter);
-                match col_param {
-                    None => {
-                        let sql = format!(
-                            "SELECT COUNT(*) FROM items_fts f JOIN items i ON i.id = f.rowid
-                             WHERE items_fts MATCH ?1 AND ({where_clause})"
-                        );
-                        conn.query_row(&sql, params![fts_q], |r| r.get(0))
-                            .map_err(|e| e.to_string())?
-                    }
-                    Some(cid) => {
-                        let sql = "SELECT COUNT(*) FROM items_fts f JOIN items i ON i.id = f.rowid
-                                   WHERE items_fts MATCH ?1 AND i.collection_id = ?2";
-                        conn.query_row(sql, params![fts_q, cid], |r| r.get(0))
-                            .map_err(|e| e.to_string())?
+                if matches!(filter, SidebarFilter::All) {
+                    let mut stmt = conn
+                        .prepare_cached("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH ?1")
+                        .map_err(|e| e.to_string())?;
+                    stmt.query_row(params![fts_q], |r| r.get(0))
+                        .map_err(|e| e.to_string())?
+                } else {
+                    let (where_clause, col_param) = Self::fts_filter_clause(filter);
+                    match col_param {
+                        None => {
+                            let sql = format!(
+                                "SELECT COUNT(*) FROM items_fts f JOIN items i ON i.id = f.rowid
+                                 WHERE items_fts MATCH ?1 AND ({where_clause})"
+                            );
+                            let mut stmt = conn.prepare_cached(&sql).map_err(|e| e.to_string())?;
+                            stmt.query_row(params![fts_q], |r| r.get(0))
+                                .map_err(|e| e.to_string())?
+                        }
+                        Some(cid) => {
+                            let sql =
+                                "SELECT COUNT(*) FROM items_fts f JOIN items i ON i.id = f.rowid
+                                       WHERE items_fts MATCH ?1 AND i.collection_id = ?2";
+                            let mut stmt = conn.prepare_cached(sql).map_err(|e| e.to_string())?;
+                            stmt.query_row(params![fts_q, cid], |r| r.get(0))
+                                .map_err(|e| e.to_string())?
+                        }
                     }
                 }
             }
@@ -829,6 +955,98 @@ impl VaultStorage {
                 }
             }
             Some(fts_q) => {
+                // Fast O(K) reverse-rowid streaming path for unfiltered All search:
+                // Avoids scanning thousands of `items` B-tree pages when a common term matches many rows.
+                if matches!(filter, SidebarFilter::All) {
+                    let special_ids: Vec<i64> = {
+                        let mut stmt = conn
+                            .prepare_cached(
+                                "SELECT id FROM items WHERE is_pinned = 1 OR copy_count > 1",
+                            )
+                            .map_err(|e| e.to_string())?;
+                        let rows = stmt
+                            .query_map([], |r| r.get(0))
+                            .map_err(|e| e.to_string())?;
+                        rows.collect::<Result<Vec<i64>, _>>()
+                            .map_err(|e| e.to_string())?
+                    };
+
+                    if special_ids.len() <= 128 {
+                        let mut candidate_ids: Vec<i64> = Vec::with_capacity(limit + 16);
+
+                        if !special_ids.is_empty() {
+                            let ph = vec!["?"; special_ids.len()].join(",");
+                            let spec_sql = format!(
+                                "SELECT rowid FROM items_fts WHERE items_fts MATCH ?1 AND rowid IN ({ph})"
+                            );
+                            let mut stmt =
+                                conn.prepare_cached(&spec_sql).map_err(|e| e.to_string())?;
+                            let mut args: Vec<rusqlite::types::Value> =
+                                Vec::with_capacity(1 + special_ids.len());
+                            args.push(rusqlite::types::Value::Text(fts_q.to_string()));
+                            for &sid in &special_ids {
+                                args.push(rusqlite::types::Value::Integer(sid));
+                            }
+                            let rows = stmt
+                                .query_map(rusqlite::params_from_iter(args.iter()), |r| r.get(0))
+                                .map_err(|e| e.to_string())?;
+                            for r in rows {
+                                candidate_ids.push(r.map_err(|e| e.to_string())?);
+                            }
+                        }
+
+                        let stream_limit = (offset + limit + candidate_ids.len()).max(limit) as i64;
+                        {
+                            let mut stmt = conn
+                                .prepare_cached(
+                                    "SELECT rowid FROM items_fts
+                                     WHERE items_fts MATCH ?1
+                                     ORDER BY rowid DESC
+                                     LIMIT ?2",
+                                )
+                                .map_err(|e| e.to_string())?;
+                            let rows = stmt
+                                .query_map(params![fts_q, stream_limit], |r| r.get::<_, i64>(0))
+                                .map_err(|e| e.to_string())?;
+                            for r in rows {
+                                let rid = r.map_err(|e| e.to_string())?;
+                                if !candidate_ids.contains(&rid) {
+                                    candidate_ids.push(rid);
+                                }
+                            }
+                        }
+
+                        if candidate_ids.is_empty() {
+                            return Ok(out);
+                        }
+                        let placeholders = vec!["?"; candidate_ids.len()].join(",");
+                        let fetch_sql = format!(
+                            "SELECT {select_cols} FROM items i
+                             WHERE i.id IN ({placeholders})
+                             ORDER BY i.is_pinned DESC, i.last_copied_at DESC
+                             LIMIT ? OFFSET ?"
+                        );
+                        let mut stmt =
+                            conn.prepare_cached(&fetch_sql).map_err(|e| e.to_string())?;
+                        let mut args: Vec<rusqlite::types::Value> =
+                            Vec::with_capacity(candidate_ids.len() + 2);
+                        for &cid in &candidate_ids {
+                            args.push(rusqlite::types::Value::Integer(cid));
+                        }
+                        args.push(rusqlite::types::Value::Integer(limit as i64));
+                        args.push(rusqlite::types::Value::Integer(offset as i64));
+                        let rows = stmt
+                            .query_map(rusqlite::params_from_iter(args.iter()), |r| {
+                                self.map_summary_row(r, now_ms)
+                            })
+                            .map_err(|e| e.to_string())?;
+                        for row in rows {
+                            out.push(row.map_err(|e| e.to_string())?);
+                        }
+                        return Ok(out);
+                    }
+                }
+
                 let (where_clause, col_param) = Self::fts_filter_clause(filter);
                 let ids: Vec<i64> = match col_param {
                     None => {
@@ -881,7 +1099,7 @@ impl VaultStorage {
                      WHERE i.id IN ({placeholders})
                      ORDER BY i.is_pinned DESC, i.last_copied_at DESC"
                 );
-                let mut stmt = conn.prepare(&fetch_sql).map_err(|e| e.to_string())?;
+                let mut stmt = conn.prepare_cached(&fetch_sql).map_err(|e| e.to_string())?;
                 let rows = stmt
                     .query_map(rusqlite::params_from_iter(ids.iter()), |r| {
                         self.map_summary_row(r, now_ms)
@@ -904,17 +1122,102 @@ impl VaultStorage {
     ) -> Result<(usize, Vec<HistoryItemSummary>), String> {
         let now_ms = now_epoch_ms();
         let fts_opt = sanitize_fts5_query(search_query);
-        self.with_conn(|conn| {
-            let total = Self::count_items_with_conn(conn, filter, fts_opt.as_deref())?;
-            let items = self.query_items_with_conn(
-                conn,
-                filter,
-                fts_opt.as_deref(),
-                offset,
-                limit,
-                now_ms,
-            )?;
-            Ok((total, items))
+        self.with_read_conn(|conn| {
+            let Some(fts_q) = fts_opt.as_deref() else {
+                let total = Self::count_items_with_conn(conn, filter, None)?;
+                let items =
+                    self.query_items_with_conn(conn, filter, None, offset, limit, now_ms)?;
+                return Ok((total, items));
+            };
+
+            if matches!(filter, SidebarFilter::All) {
+                let total = Self::count_items_with_conn(conn, filter, Some(fts_q))?;
+                if total == 0 {
+                    return Ok((0, Vec::new()));
+                }
+                let items =
+                    self.query_items_with_conn(conn, filter, Some(fts_q), offset, limit, now_ms)?;
+                return Ok((total, items));
+            }
+
+            // Single-pass FTS5 query with window count for filtered views
+            let select_cols = "i.id, i.category, i.title, i.text_preview, i.source_app, i.source_url,
+                               i.byte_size, i.image_width, i.image_height, i.file_count, i.collection_id,
+                               i.is_pinned, i.is_favorite, i.is_sensitive, i.cloud_restricted,
+                               i.has_snapshot, i.copy_count, i.created_at, i.last_copied_at, i.thumb_hash";
+            let (where_clause, col_param) = Self::fts_filter_clause(filter);
+            let pairs: Vec<(i64, i64)> = match col_param {
+                None => {
+                    let sql = format!(
+                        "WITH matched AS (
+                             SELECT i.id, i.is_pinned, i.last_copied_at, COUNT(*) OVER () AS total_cnt
+                             FROM items_fts f
+                             JOIN items i ON i.id = f.rowid
+                             WHERE items_fts MATCH ?1 AND ({where_clause})
+                         )
+                         SELECT id, total_cnt FROM matched
+                         ORDER BY is_pinned DESC, last_copied_at DESC
+                         LIMIT ?2 OFFSET ?3"
+                    );
+                    let mut stmt = conn.prepare_cached(&sql).map_err(|e| e.to_string())?;
+                    let rows = stmt
+                        .query_map(params![fts_q, limit as i64, offset as i64], |r| {
+                            Ok((r.get(0)?, r.get(1)?))
+                        })
+                        .map_err(|e| e.to_string())?;
+                    rows.collect::<Result<Vec<_>, _>>()
+                        .map_err(|e| e.to_string())?
+                }
+                Some(cid) => {
+                    let sql = format!(
+                        "WITH matched AS (
+                             SELECT i.id, i.is_pinned, i.last_copied_at, COUNT(*) OVER () AS total_cnt
+                             FROM items_fts f
+                             JOIN items i ON i.id = f.rowid
+                             WHERE items_fts MATCH ?1 AND ({where_clause})
+                         )
+                         SELECT id, total_cnt FROM matched
+                         ORDER BY is_pinned DESC, last_copied_at DESC
+                         LIMIT ?3 OFFSET ?4"
+                    );
+                    let mut stmt = conn.prepare_cached(&sql).map_err(|e| e.to_string())?;
+                    let rows = stmt
+                        .query_map(params![fts_q, cid, limit as i64, offset as i64], |r| {
+                            Ok((r.get(0)?, r.get(1)?))
+                        })
+                        .map_err(|e| e.to_string())?;
+                    rows.collect::<Result<Vec<_>, _>>()
+                        .map_err(|e| e.to_string())?
+                }
+            };
+
+            if pairs.is_empty() {
+                let total = if offset == 0 {
+                    0
+                } else {
+                    Self::count_items_with_conn(conn, filter, Some(fts_q))?
+                };
+                return Ok((total, Vec::new()));
+            }
+            let total = pairs[0].1.max(0) as usize;
+            let ids: Vec<i64> = pairs.into_iter().map(|(id, _)| id).collect();
+            let placeholders = vec!["?"; ids.len()].join(",");
+            let fetch_sql = format!(
+                "SELECT {select_cols} FROM items i
+                 WHERE i.id IN ({placeholders})
+                 ORDER BY i.is_pinned DESC, i.last_copied_at DESC"
+            );
+            let mut stmt = conn.prepare_cached(&fetch_sql).map_err(|e| e.to_string())?;
+            let mut out = Vec::with_capacity(ids.len());
+            let rows = stmt
+                .query_map(rusqlite::params_from_iter(ids.iter()), |r| {
+                    self.map_summary_row(r, now_ms)
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                out.push(row.map_err(|e| e.to_string())?);
+            }
+            Ok((total, out))
         })
     }
 
@@ -927,19 +1230,19 @@ impl VaultStorage {
     ) -> Result<Vec<HistoryItemSummary>, String> {
         let now_ms = now_epoch_ms();
         let fts_opt = sanitize_fts5_query(search_query);
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             self.query_items_with_conn(conn, filter, fts_opt.as_deref(), offset, limit, now_ms)
         })
     }
 
     pub fn count_items(&self, filter: SidebarFilter, search_query: &str) -> Result<usize, String> {
         let fts_opt = sanitize_fts5_query(search_query);
-        self.with_conn(|conn| Self::count_items_with_conn(conn, filter, fts_opt.as_deref()))
+        self.with_read_conn(|conn| Self::count_items_with_conn(conn, filter, fts_opt.as_deref()))
     }
 
     pub fn get_item_detail(&self, item_id: i64) -> Result<HistoryItemDetail, String> {
         let now_ms = now_epoch_ms();
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let summary = conn
                 .query_row(
                     "SELECT i.id, i.category, i.title, i.text_preview, i.source_app, i.source_url,
@@ -1003,18 +1306,26 @@ impl VaultStorage {
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| e.to_string())?;
 
-            let primary_image_path = representations
-                .iter()
-                .find(|r| r.kind == FormatKind::Png && !r.is_encrypted)
+            let png_rep = representations.iter().find(|r| r.kind == FormatKind::Png);
+            let primary_image_blob_hash = png_rep.and_then(|r| r.blob_hash.clone());
+            let primary_image_encrypted = png_rep.map(|r| r.is_encrypted).unwrap_or(false);
+            let primary_image_path = png_rep
+                .filter(|r| !r.is_encrypted)
                 .and_then(|r| r.blob_hash.as_deref())
                 .map(|h| self.blobs.blob_path(h).to_string_lossy().into_owned())
                 .or_else(|| summary.thumb_path.clone());
+            let has_rich_text = representations
+                .iter()
+                .any(|r| matches!(r.kind, FormatKind::Html | FormatKind::Rtf));
 
             Ok(HistoryItemDetail {
                 summary,
                 representations,
                 files,
                 primary_image_path,
+                primary_image_blob_hash,
+                primary_image_encrypted,
+                has_rich_text,
             })
         })
     }
@@ -1076,7 +1387,7 @@ impl VaultStorage {
     }
 
     pub fn list_collections(&self) -> Result<Vec<CollectionRecord>, String> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn
                 .prepare(
                     "SELECT c.id, c.name, COUNT(i.id)
@@ -1345,6 +1656,7 @@ impl VaultStorage {
             let tx = conn.transaction().map_err(|e| e.to_string())?;
             let removed = Self::delete_ids_in_tx(&tx, &self.blobs, &doomed)?;
             tx.commit().map_err(|e| e.to_string())?;
+            let _ = conn.execute_batch("INSERT INTO items_fts(items_fts) VALUES('optimize');");
             Ok(removed)
         })
     }
@@ -1526,9 +1838,9 @@ mod tests {
 
     #[test]
     fn deduplicates_searches_fts5_with_punctuation_protects_sensitive_index_and_backs_up() {
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_vault_storage");
-        let backup_dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_vault_backup");
-        let restored_dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_vault_restored");
+        let dir = std::env::temp_dir().join("clipvault_test_vault_storage");
+        let backup_dir = std::env::temp_dir().join("clipvault_test_vault_backup");
+        let restored_dir = std::env::temp_dir().join("clipvault_test_vault_restored");
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&backup_dir);
         let _ = std::fs::remove_dir_all(&restored_dir);
@@ -1648,7 +1960,7 @@ mod tests {
 
     #[test]
     fn benchmarks_on_demand_vs_persistent_connections() {
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_conn_bench");
+        let dir = std::env::temp_dir().join("clipvault_test_conn_bench");
         let res = benchmark_connection_modes(&dir, 80).expect("conn benchmark");
         assert!(res.on_demand_write_total_ms > 0.0);
         assert!(res.persistent_write_total_ms > 0.0);
@@ -1658,7 +1970,7 @@ mod tests {
 
     #[test]
     fn query_items_page_returns_accurate_count_and_fast_fts5_results() {
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_query_items_page");
+        let dir = std::env::temp_dir().join("clipvault_test_query_items_page");
         let _ = std::fs::remove_dir_all(&dir);
         let storage = VaultStorage::open(&dir, ConnectionMode::OpenOnDemand).expect("open storage");
         let policy = PrivacyConfig {
@@ -1728,7 +2040,26 @@ mod tests {
                 r.get(0)
             })
             .unwrap();
-        assert_eq!(ver, 2);
+        assert_eq!(ver, 3);
+
+        // Verify UI-session-scoped bounded read connection toggles cleanly without leaking at idle
+        assert!(!storage.is_ui_session_active());
+        storage.set_ui_session_active(true);
+        assert!(storage.is_ui_session_active());
+        let (sess_total, sess_items) = storage
+            .query_items_page(SidebarFilter::All, "alpha_token தமிழ்", 0, 10)
+            .expect("session fts page");
+        assert_eq!(sess_total, 5);
+        assert_eq!(sess_items.len(), 5);
+        storage.set_ui_session_active(false);
+        assert!(!storage.is_ui_session_active());
+
+        let ro = VaultStorage::open_read_only_bounded(&dir).expect("open read-only bounded");
+        let (ro_total, _) = ro
+            .query_items_page(SidebarFilter::All, "alpha_token", 0, 10)
+            .expect("ro fts page");
+        assert_eq!(ro_total, 15);
+        drop(ro);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

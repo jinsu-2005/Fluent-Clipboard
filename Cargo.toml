@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/clipvault-proto",
     "crates/clipvault-core",
     "crates/clipvault-ipc",
     "crates/clipvault-ui",
@@ -12,7 +11,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "GPL-3.0-only"
 
 [workspace.dependencies]
 windows = { version = "0.62.2", features = [
@@ -33,15 +32,16 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
     "Win32_Security",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
+    "Win32_System_Registry",
 ] }
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 slint = { version = "1.19.1", default-features = false, features = [
     "std",
     "backend-winit",
-    "renderer-skia",
     "renderer-software",
     "accessibility",
     "compat-1-2",

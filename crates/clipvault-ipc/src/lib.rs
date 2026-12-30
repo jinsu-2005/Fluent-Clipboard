@@ -10,10 +10,11 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::FromRawHandle;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
-    CloseHandle, GetLastError, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE,
+    CloseHandle, GetLastError, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE,
 };
 use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
 use windows::Win32::System::Pipes::{
@@ -25,6 +26,33 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 
 const MAX_IPC_FRAME_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum UiLaunchMode {
+    #[default]
+    Widget,
+    Library,
+    Settings,
+}
+
+impl UiLaunchMode {
+    pub fn as_cli_arg(&self) -> &'static str {
+        match self {
+            Self::Widget => "widget",
+            Self::Library => "library",
+            Self::Settings => "settings",
+        }
+    }
+
+    pub fn from_cli_arg(s: &str) -> Self {
+        match s.to_ascii_lowercase().as_str() {
+            "widget" => Self::Widget,
+            "settings" => Self::Settings,
+            _ => Self::Library,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParsedHotkey {
@@ -39,6 +67,13 @@ pub struct BootstrapState {
     pub dark_theme: bool,
     pub shortcut_spec: String,
     pub shortcut_conflict: Option<String>,
+    pub compact_widget_on_shortcut: bool,
+    pub close_after_pasting: bool,
+    pub start_with_windows: bool,
+    pub sidebar_expanded: bool,
+    pub inspector_visible: bool,
+    pub grid_mode: bool,
+    pub last_clipboard_seq: u32,
     pub total_items: usize,
     pub collections: Vec<CollectionRecord>,
     pub privacy: PrivacyConfig,
@@ -115,6 +150,21 @@ pub enum IpcRequest {
     UpdateShortcut {
         shortcut_spec: String,
     },
+    UpdatePopupPrefs {
+        compact_widget_on_shortcut: bool,
+        close_after_pasting: bool,
+    },
+    UpdateUiLayoutPrefs {
+        sidebar_expanded: bool,
+        inspector_visible: bool,
+        grid_mode: bool,
+    },
+    SetStartWithWindows {
+        enabled: bool,
+    },
+    SetUiSessionActive {
+        active: bool,
+    },
     CreateBackup {
         dest_dir: String,
     },
@@ -123,9 +173,16 @@ pub enum IpcRequest {
     },
     GetHostDiagnostics,
     OpenUiWindow,
+    OpenUiMode {
+        mode: UiLaunchMode,
+    },
     CloseUiWindow,
     ShouldUiClose,
+    PollUiState,
     NotifyUiReady {
+        ui_pid: u32,
+    },
+    NotifyUiClosing {
         ui_pid: u32,
     },
     ShutdownDaemon,
@@ -136,6 +193,13 @@ pub enum IpcResponse {
     Pong,
     Ok,
     ShouldClose(bool),
+    UiPollState {
+        should_close: bool,
+        switch_mode: Option<UiLaunchMode>,
+        last_clipboard_seq: u32,
+        paused: bool,
+        dark_theme: bool,
+    },
     Bootstrap(Box<BootstrapState>),
     ItemsPage {
         total_matching: usize,
@@ -163,7 +227,8 @@ pub fn default_pipe_name() -> String {
     format!(r"\\.\pipe\ClipVault_V1_{clean}")
 }
 
-/// Parses a human shortcut string (e.g. `Ctrl+Shift+V`) and blocks dangerous single-modifier overrides of standard app shortcuts.
+/// Parses a human shortcut string (e.g. `Alt + V`, `Ctrl + Alt + V`, `Ctrl + Shift + V`)
+/// and blocks bare keys, bare `Shift+<key>`, and protected OS/application shortcuts.
 pub fn parse_and_validate_shortcut(spec: &str) -> Result<ParsedHotkey, String> {
     let mut ctrl = false;
     let mut shift = false;
@@ -183,24 +248,30 @@ pub fn parse_and_validate_shortcut(spec: &str) -> Result<ParsedHotkey, String> {
             "WIN" | "SUPER" | "META" => win = true,
             other => {
                 if key_token.is_some() {
-                    return Err(format!(
-                        "Shortcut '{spec}' specifies multiple non-modifier keys"
-                    ));
+                    return Err(format!("Shortcut '{spec}' has multiple trigger keys"));
                 }
                 key_token = Some(other.to_string());
             }
         }
     }
 
-    let key = key_token.ok_or_else(|| format!("Shortcut '{spec}' has no trigger key"))?;
+    let key = key_token.ok_or_else(|| format!("Shortcut '{spec}' needs a key"))?;
     let mod_count = usize::from(ctrl) + usize::from(shift) + usize::from(alt) + usize::from(win);
     if mod_count == 0 {
-        return Err(
-            "Global shortcut must include at least two modifiers (e.g. Ctrl+Shift+V)".into(),
-        );
+        return Err("Shortcut must include Alt or Ctrl (e.g. Alt + V)".into());
     }
 
-    // Refuse common single-modifier application/OS shortcuts (Ctrl+C/V/X/Z/A/S/F, Alt+F4, Alt+Tab, Win+V)
+    // Bare Shift + key intercepts normal uppercase typing everywhere on Windows!
+    if shift && !ctrl && !alt && !win {
+        return Err(format!(
+            "Shift + {key} cannot be used alone; include Alt or Ctrl"
+        ));
+    }
+
+    // Refuse Win+V and protected single-modifier OS/app shortcuts
+    if win && key == "V" {
+        return Err("Win + V is reserved by Windows".into());
+    }
     if mod_count == 1 {
         if ctrl
             && matches!(
@@ -209,16 +280,11 @@ pub fn parse_and_validate_shortcut(spec: &str) -> Result<ParsedHotkey, String> {
             )
         {
             return Err(format!(
-                "Refusing to intercept standard application shortcut Ctrl+{key}; add Shift or Alt (e.g. Ctrl+Shift+{key})"
+                "Ctrl + {key} is reserved; try Alt + {key} or Ctrl + Alt + {key}"
             ));
         }
-        if alt && matches!(key.as_str(), "F4" | "TAB" | "SPACE") {
-            return Err(format!("Refusing to intercept system shortcut Alt+{key}"));
-        }
-        if win && key == "V" {
-            return Err(
-                "Win+V belongs to Windows Clipboard History; use Ctrl+Shift+V or Ctrl+Alt+V".into(),
-            );
+        if alt && matches!(key.as_str(), "F4" | "TAB" | "SPACE" | "ESC" | "ESCAPE") {
+            return Err(format!("Alt + {key} is reserved by Windows"));
         }
     }
 
@@ -262,6 +328,49 @@ pub fn parse_and_validate_shortcut(spec: &str) -> Result<ParsedHotkey, String> {
     Ok(ParsedHotkey { modifiers, vk })
 }
 
+/// Normalizes a shortcut string into spaced title form (e.g. `"Alt + V"`, `"Ctrl + Shift + V"`).
+pub fn normalize_shortcut_display(spec: &str) -> String {
+    let mut ctrl = false;
+    let mut alt = false;
+    let mut shift = false;
+    let mut win = false;
+    let mut key = String::new();
+    for raw_part in spec.split('+') {
+        let p = raw_part.trim().to_ascii_uppercase();
+        if p.is_empty() {
+            continue;
+        }
+        match p.as_str() {
+            "CTRL" | "CONTROL" => ctrl = true,
+            "ALT" => alt = true,
+            "SHIFT" => shift = true,
+            "WIN" | "SUPER" | "META" => win = true,
+            other => key = other.to_string(),
+        }
+    }
+    let mut parts = Vec::new();
+    if ctrl {
+        parts.push("Ctrl".to_string());
+    }
+    if alt {
+        parts.push("Alt".to_string());
+    }
+    if shift {
+        parts.push("Shift".to_string());
+    }
+    if win {
+        parts.push("Win".to_string());
+    }
+    if !key.is_empty() {
+        parts.push(key);
+    }
+    if parts.is_empty() {
+        "Alt + V".to_string()
+    } else {
+        parts.join(" + ")
+    }
+}
+
 fn write_framed_message(stream: &mut File, payload: &[u8]) -> Result<(), String> {
     if payload.len() > MAX_IPC_FRAME_BYTES {
         return Err("IPC frame exceeds maximum size".into());
@@ -288,13 +397,9 @@ fn read_framed_message(stream: &mut File) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-/// Accepts one local Named Pipe client request, invokes `handler`, writes response, and returns `should_quit`.
-pub fn serve_one_ipc<F>(pipe_name: &str, mut handler: F) -> Result<bool, String>
-where
-    F: FnMut(IpcRequest) -> (IpcResponse, bool),
-{
+fn create_named_pipe_instance(pipe_name: &str) -> Result<HANDLE, String> {
     let wide: Vec<u16> = pipe_name.encode_utf16().chain(std::iter::once(0)).collect();
-    // SAFETY: Creates a local-only duplex pipe rejecting remote SMB clients; handle owned by `File`.
+    // SAFETY: Creates a local-only duplex pipe rejecting remote SMB clients.
     unsafe {
         let handle = CreateNamedPipeW(
             PCWSTR(wide.as_ptr()),
@@ -312,7 +417,99 @@ where
                 GetLastError()
             ));
         }
+        Ok(handle)
+    }
+}
 
+/// Serves requests continuously while keeping a pre-created next Named Pipe instance ready
+/// so back-to-back client requests never hit `ERROR_FILE_NOT_FOUND` turnaround stalls.
+pub fn serve_ipc_loop<F>(
+    pipe_name: &str,
+    shutting_down: &AtomicBool,
+    mut handler: F,
+) -> Result<(), String>
+where
+    F: FnMut(IpcRequest) -> (IpcResponse, bool),
+{
+    let mut cur_handle = create_named_pipe_instance(pipe_name)?;
+    loop {
+        if shutting_down.load(Ordering::SeqCst) {
+            unsafe {
+                let _ = CloseHandle(cur_handle);
+            }
+            return Ok(());
+        }
+
+        // SAFETY: `cur_handle` is a valid Named Pipe handle owned by this loop.
+        unsafe {
+            if let Err(e) = ConnectNamedPipe(cur_handle, None) {
+                if GetLastError() != ERROR_PIPE_CONNECTED {
+                    let _ = CloseHandle(cur_handle);
+                    if shutting_down.load(Ordering::SeqCst) {
+                        return Ok(());
+                    }
+                    cur_handle = create_named_pipe_instance(pipe_name)?;
+                    let _ = e;
+                    continue;
+                }
+            }
+        }
+
+        // Immediately pre-allocate the next listening pipe instance BEFORE processing or closing `cur_handle`!
+        let next_handle = if shutting_down.load(Ordering::SeqCst) {
+            None
+        } else {
+            create_named_pipe_instance(pipe_name).ok()
+        };
+
+        // SAFETY: Transfers ownership of `cur_handle` to `File` so it closes cleanly on drop.
+        let mut file = unsafe { File::from_raw_handle(cur_handle.0) };
+        let should_quit = match read_framed_message(&mut file) {
+            Ok(req_bytes) => match serde_json::from_slice::<IpcRequest>(&req_bytes) {
+                Ok(req) => {
+                    let (resp, quit) = handler(req);
+                    if let Ok(resp_bytes) = serde_json::to_vec(&resp) {
+                        let _ = write_framed_message(&mut file, &resp_bytes);
+                    }
+                    quit
+                }
+                Err(e) => {
+                    if let Ok(resp_bytes) =
+                        serde_json::to_vec(&IpcResponse::Error(format!("IPC decode error: {e}")))
+                    {
+                        let _ = write_framed_message(&mut file, &resp_bytes);
+                    }
+                    false
+                }
+            },
+            Err(_) => false,
+        };
+        drop(file);
+
+        if should_quit || shutting_down.load(Ordering::SeqCst) {
+            if let Some(nh) = next_handle {
+                unsafe {
+                    let _ = CloseHandle(nh);
+                }
+            }
+            return Ok(());
+        }
+
+        cur_handle = match next_handle {
+            Some(nh) => nh,
+            None => create_named_pipe_instance(pipe_name)?,
+        };
+    }
+}
+
+/// Accepts one local Named Pipe client request, invokes `handler`, writes response, and returns `should_quit`.
+pub fn serve_one_ipc<F>(pipe_name: &str, mut handler: F) -> Result<bool, String>
+where
+    F: FnMut(IpcRequest) -> (IpcResponse, bool),
+{
+    let handle = create_named_pipe_instance(pipe_name)?;
+    // SAFETY: `handle` is owned here and passed into `File::from_raw_handle` after ConnectNamedPipe.
+    unsafe {
         if let Err(e) = ConnectNamedPipe(handle, None) {
             if GetLastError() != ERROR_PIPE_CONNECTED {
                 let _ = CloseHandle(handle);
@@ -338,6 +535,7 @@ pub fn call_ipc(
 ) -> Result<IpcResponse, String> {
     let req_bytes = serde_json::to_vec(req).map_err(|e| e.to_string())?;
     let start = Instant::now();
+    let mut attempt = 0u32;
     loop {
         match OpenOptions::new()
             .read(true)
@@ -355,7 +553,14 @@ pub fn call_ipc(
                 if start.elapsed() >= timeout {
                     return Err(format!("IPC connection to {pipe_name} timed out: {e}"));
                 }
-                std::thread::sleep(Duration::from_millis(12));
+                attempt += 1;
+                if attempt <= 4 {
+                    std::thread::yield_now();
+                } else if attempt <= 16 {
+                    std::thread::sleep(Duration::from_micros(250));
+                } else {
+                    std::thread::sleep(Duration::from_millis(4));
+                }
             }
         }
     }
@@ -366,17 +571,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shortcut_parser_validates_ctrl_shift_v_and_rejects_common_app_shortcuts() {
-        let hk = parse_and_validate_shortcut("Ctrl + Shift + V").expect("Ctrl+Shift+V valid");
-        assert_eq!(hk.vk, b'V' as u32);
-        assert!(hk.modifiers != 0);
+    fn shortcut_parser_accepts_alt_v_and_rejects_shift_v_and_protected_os_shortcuts() {
+        let alt_v = parse_and_validate_shortcut("Alt + V").expect("Alt+V valid");
+        assert_eq!(alt_v.vk, b'V' as u32);
+        assert!(alt_v.modifiers != 0);
 
+        let ctrl_alt_v = parse_and_validate_shortcut("Ctrl + Alt + V").expect("Ctrl+Alt+V valid");
+        assert_eq!(ctrl_alt_v.vk, b'V' as u32);
+
+        let ctrl_shift_v =
+            parse_and_validate_shortcut("Ctrl + Shift + V").expect("Ctrl+Shift+V valid");
+        assert_eq!(ctrl_shift_v.vk, b'V' as u32);
+
+        assert_eq!(normalize_shortcut_display("alt+v"), "Alt + V");
+        assert_eq!(
+            normalize_shortcut_display("ctrl+shift+v"),
+            "Ctrl + Shift + V"
+        );
+
+        assert!(parse_and_validate_shortcut("Shift + V").is_err());
+        assert!(parse_and_validate_shortcut("Shift+A").is_err());
         assert!(parse_and_validate_shortcut("Ctrl+C").is_err());
         assert!(parse_and_validate_shortcut("Ctrl+V").is_err());
         assert!(parse_and_validate_shortcut("Ctrl+X").is_err());
         assert!(parse_and_validate_shortcut("Ctrl+Z").is_err());
         assert!(parse_and_validate_shortcut("Ctrl+A").is_err());
         assert!(parse_and_validate_shortcut("Alt+F4").is_err());
+        assert!(parse_and_validate_shortcut("Win+V").is_err());
         assert!(parse_and_validate_shortcut("V").is_err());
     }
 

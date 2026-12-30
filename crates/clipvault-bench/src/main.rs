@@ -1,6 +1,8 @@
-//! Comprehensive Stage 7 Performance, Stress, Crash-Recovery, Soak, and Competitor Benchmark Suite.
+//! Comprehensive ClipVault Performance, Stress, Crash-Recovery, and Soak Benchmark Suite.
 //! Measures exact byte-level memory (`PROCESS_MEMORY_COUNTERS_EX2`) and 100-ns CPU ticks (`GetProcessTimes`)
-//! across all ClipVault, Ditto, and CopyQ processes without any working-set trimming.
+//! across Background Daemon, Quick-Paste Widget, and Full Library without any working-set trimming.
+
+mod telemetry;
 
 use clipvault_core::model::{
     CapturedClip, CapturedRepresentation, ContentCategory, FormatKind, PrivacyConfig,
@@ -11,22 +13,18 @@ use clipvault_core::storage::{
     benchmark_connection_modes, ConnectionBenchmarkResult, ConnectionMode, SidebarFilter,
     VaultStorage,
 };
-use clipvault_ipc::{call_ipc, IpcRequest, IpcResponse};
-use clipvault_proto::{aggregate_telemetry, sample_process_telemetry, ProcessTelemetry};
+use clipvault_ipc::{call_ipc, IpcRequest, IpcResponse, UiLaunchMode};
 use image::{ImageBuffer, Rgba};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
-use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use telemetry::{aggregate_telemetry, sample_process_telemetry, ProcessTelemetry};
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
-};
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 
@@ -59,18 +57,6 @@ struct SearchLatencyStats {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct CompetitorMeasurement {
-    app_name: String,
-    version: String,
-    process_count_idle: usize,
-    background_idle: ProcessTelemetry,
-    idle_cpu_15s_ms: f64,
-    process_count_ui_open: usize,
-    ui_open_aggregate: Option<ProcessTelemetry>,
-    notes: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 struct FullPerformanceReportData {
     generated_date: String,
     clipvault_daemon_exe_bytes: u64,
@@ -82,13 +68,15 @@ struct FullPerformanceReportData {
     db_10k_sqlite_bytes: u64,
     idle_10min_timeline: Vec<IdleMinutePoint>,
     idle_10min_cpu_delta_ms: f64,
+    widget_ui_10k_daemon: ProcessTelemetry,
+    widget_ui_10k_ui: ProcessTelemetry,
+    widget_ui_10k_aggregate: ProcessTelemetry,
     open_ui_10k_daemon: ProcessTelemetry,
     open_ui_10k_ui: ProcessTelemetry,
     open_ui_10k_aggregate: ProcessTelemetry,
     search_latency_direct_10k: SearchLatencyStats,
     search_latency_ipc_10k: SearchLatencyStats,
     scenarios: Vec<ScenarioObservation>,
-    competitors: Vec<CompetitorMeasurement>,
 }
 
 fn set_clipboard_raw(cf: u32, bytes: &[u8]) {
@@ -161,46 +149,6 @@ fn make_dib_bytes(w: u32, h: u32, seed: u8) -> Vec<u8> {
     out
 }
 
-/// Finds all active PIDs matching `exe_name_lower` (e.g. `"copyq.exe"`, `"ditto.exe"`).
-fn find_pids_by_exe_name(exe_name_lower: &str) -> Vec<u32> {
-    let mut pids = Vec::new();
-    unsafe {
-        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return pids;
-        };
-        let mut entry = PROCESSENTRY32W {
-            dwSize: size_of::<PROCESSENTRY32W>() as u32,
-            ..Default::default()
-        };
-        if Process32FirstW(snap, &mut entry).is_ok() {
-            loop {
-                let end = entry
-                    .szExeFile
-                    .iter()
-                    .position(|&u| u == 0)
-                    .unwrap_or(entry.szExeFile.len());
-                let name = String::from_utf16_lossy(&entry.szExeFile[..end]).to_ascii_lowercase();
-                if name == exe_name_lower {
-                    pids.push(entry.th32ProcessID);
-                }
-                if Process32NextW(snap, &mut entry).is_err() {
-                    break;
-                }
-            }
-        }
-        let _ = CloseHandle(snap);
-    }
-    pids
-}
-
-fn kill_pids(pids: &[u32]) {
-    for &pid in pids {
-        let _ = Command::new("taskkill")
-            .args(["/F", "/PID", &pid.to_string()])
-            .output();
-    }
-}
-
 fn wait_for_ui_pid(pipe: &str, timeout: Duration) -> Result<u32, String> {
     let start = Instant::now();
     while start.elapsed() < timeout {
@@ -233,8 +181,12 @@ fn compute_percentiles(mut samples_us: Vec<f64>) -> SearchLatencyStats {
     }
 }
 
+fn bench_results_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bench-results")
+}
+
 fn run_soak_mode(bin_dir: &Path, soak_secs: u64, periodic_activity: bool) -> Result<(), String> {
-    let work = PathBuf::from(r"d:\ClipVault\.tools\tmp\soak_vault");
+    let work = std::env::temp_dir().join("clipvault_soak_vault");
     fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let pipe = format!(r"\\.\pipe\ClipVault_Soak_{}", std::process::id());
     let daemon_exe = bin_dir.join("clipvault.exe");
@@ -298,8 +250,7 @@ fn run_soak_mode(bin_dir: &Path, soak_secs: u64, periodic_activity: bool) -> Res
     let _ = call_ipc(&pipe, &IpcRequest::ShutdownDaemon, Duration::from_secs(3));
     let _ = child.wait();
 
-    let out_file =
-        Path::new(r"d:\ClipVault\bench-results").join(format!("soak_{soak_secs}s_report.json"));
+    let out_file = bench_results_dir().join(format!("soak_{soak_secs}s_report.json"));
     fs::create_dir_all(out_file.parent().unwrap()).map_err(|e| e.to_string())?;
     fs::write(
         &out_file,
@@ -422,273 +373,8 @@ fn populate_mixed_entries(vault_dir: &Path, total: usize) -> Result<(), String> 
         };
         storage.ingest_clip(&clip, &policy, false)?;
     }
+    storage.optimize_search_index()?;
     Ok(())
-}
-
-fn benchmark_competitors(
-    work_root: &Path,
-    daemon_exe: &Path,
-    ui_exe: &Path,
-) -> Vec<CompetitorMeasurement> {
-    let mut results = Vec::new();
-    let appdata = work_root.join("comp_appdata");
-    let localappdata = work_root.join("comp_localappdata");
-    let _ = fs::create_dir_all(&appdata);
-    let _ = fs::create_dir_all(&localappdata);
-
-    // 0. ClipVault on the EXACT same 58-item live capture workload (50 multilingual text + 8 640x360 DIB)
-    println!("[Competitor] Benchmarking ClipVault on shared 58-item live workload...");
-    let cv_dir = work_root.join("comp_clipvault_58");
-    let _ = fs::remove_dir_all(&cv_dir);
-    let cv_pipe = format!(r"\\.\pipe\ClipVault_Comp58_{}", std::process::id());
-    if let Ok((mut cv_daemon, _)) =
-        spawn_daemon_for_bench(daemon_exe, ui_exe, &cv_dir, &cv_pipe, None)
-    {
-        std::thread::sleep(Duration::from_millis(500));
-        for i in 0..50 {
-            set_clipboard_text(&format!("Competitor shared text workload #{i} தமிழ் हिन्दी"));
-            std::thread::sleep(Duration::from_millis(30));
-        }
-        for i in 0..8 {
-            let dib = make_dib_bytes(640, 360, i as u8);
-            set_clipboard_raw(8, &dib);
-            std::thread::sleep(Duration::from_millis(60));
-        }
-        std::thread::sleep(Duration::from_secs(3));
-
-        let cv_t0 = sample_process_telemetry(cv_daemon.id()).unwrap_or_default();
-        std::thread::sleep(Duration::from_secs(15));
-        let cv_t1 = sample_process_telemetry(cv_daemon.id()).unwrap_or_default();
-        let cpu_15s = (cv_t1.total_cpu_ms() - cv_t0.total_cpu_ms()).max(0.0);
-
-        let _ = call_ipc(&cv_pipe, &IpcRequest::OpenUiWindow, Duration::from_secs(3));
-        let ui_pid_opt = wait_for_ui_pid(&cv_pipe, Duration::from_secs(10)).ok();
-        std::thread::sleep(Duration::from_secs(2));
-        let mut snaps_open = vec![sample_process_telemetry(cv_daemon.id()).unwrap_or_default()];
-        if let Some(uid) = ui_pid_opt {
-            if let Ok(u) = sample_process_telemetry(uid) {
-                snaps_open.push(u);
-            }
-        }
-        let agg_open = aggregate_telemetry(&snaps_open);
-
-        results.push(CompetitorMeasurement {
-            app_name: "ClipVault (Same 58-Item Live Workload)".into(),
-            version: "0.1.0".into(),
-            process_count_idle: 1,
-            background_idle: cv_t1,
-            idle_cpu_15s_ms: cpu_15s,
-            process_count_ui_open: snaps_open.len(),
-            ui_open_aggregate: Some(agg_open),
-            notes: "Apples-to-apples run: 50 multilingual text items + 8 640x360 DIB images; UI opened via IPC `OpenUiWindow`.".into(),
-        });
-
-        let _ = call_ipc(&cv_pipe, &IpcRequest::CloseUiWindow, Duration::from_secs(3));
-        let _ = call_ipc(
-            &cv_pipe,
-            &IpcRequest::ShutdownDaemon,
-            Duration::from_secs(3),
-        );
-        let _ = cv_daemon.wait();
-    }
-
-    // 1. Ditto Portable 3.25.113.0
-    let ditto_exe = PathBuf::from(r"d:\ClipVault\.tools\competitors\ditto\Ditto\Ditto.exe");
-    let ditto_alt = PathBuf::from(r"d:\ClipVault\.tools\competitors\ditto\Ditto.exe");
-    let ditto_bin = if ditto_exe.exists() {
-        Some(ditto_exe)
-    } else if ditto_alt.exists() {
-        Some(ditto_alt)
-    } else {
-        None
-    };
-
-    if let Some(d_exe) = ditto_bin {
-        println!(
-            "[Competitor] Benchmarking portable Ditto ({})...",
-            d_exe.display()
-        );
-        kill_pids(&find_pids_by_exe_name("ditto.exe"));
-        std::thread::sleep(Duration::from_millis(300));
-        // Ensure Ditto runs in portable mode inside .tools with a clean database!
-        if let Some(d_dir) = d_exe.parent() {
-            let _ = fs::write(d_dir.join("portable"), b"");
-            let _ = fs::write(d_dir.join("Ditto.Settings"), b"");
-            let _ = fs::remove_file(d_dir.join("Ditto.db"));
-            let _ = fs::remove_file(d_dir.join("Ditto.db-wal"));
-            let _ = fs::remove_file(d_dir.join("Ditto.db-shm"));
-        }
-
-        if let Ok(mut child) = Command::new(&d_exe)
-            .current_dir(d_exe.parent().unwrap())
-            .env("APPDATA", &appdata)
-            .env("LOCALAPPDATA", &localappdata)
-            .spawn()
-        {
-            std::thread::sleep(Duration::from_secs(4));
-            for i in 0..50 {
-                set_clipboard_text(&format!("Competitor shared text workload #{i} தமிழ் हिन्दी"));
-                std::thread::sleep(Duration::from_millis(30));
-            }
-            for i in 0..8 {
-                let dib = make_dib_bytes(640, 360, i as u8);
-                set_clipboard_raw(8, &dib);
-                std::thread::sleep(Duration::from_millis(60));
-            }
-            std::thread::sleep(Duration::from_secs(3));
-
-            let pids_t0 = find_pids_by_exe_name("ditto.exe");
-            let snaps_t0: Vec<ProcessTelemetry> = pids_t0
-                .iter()
-                .filter_map(|&p| sample_process_telemetry(p).ok())
-                .collect();
-            let agg_t0 = aggregate_telemetry(&snaps_t0);
-            std::thread::sleep(Duration::from_secs(15));
-            let snaps_t1: Vec<ProcessTelemetry> = pids_t0
-                .iter()
-                .filter_map(|&p| sample_process_telemetry(p).ok())
-                .collect();
-            let agg_t1 = aggregate_telemetry(&snaps_t1);
-            let cpu_15s = (agg_t1.total_cpu_ms() - agg_t0.total_cpu_ms()).max(0.0);
-
-            // Open Ditto Quick Paste window (`Ditto.exe /Open`)
-            let _ = Command::new(&d_exe)
-                .arg("/Open")
-                .current_dir(d_exe.parent().unwrap())
-                .env("APPDATA", &appdata)
-                .env("LOCALAPPDATA", &localappdata)
-                .spawn();
-            std::thread::sleep(Duration::from_secs(2));
-            let pids_open = find_pids_by_exe_name("ditto.exe");
-            let snaps_open: Vec<ProcessTelemetry> = pids_open
-                .iter()
-                .filter_map(|&p| sample_process_telemetry(p).ok())
-                .collect();
-            let agg_open = aggregate_telemetry(&snaps_open);
-
-            results.push(CompetitorMeasurement {
-                app_name: "Ditto (Portable 64-bit)".into(),
-                version: "3.25.113.0".into(),
-                process_count_idle: snaps_t1.len(),
-                background_idle: agg_t1,
-                idle_cpu_15s_ms: cpu_15s,
-                process_count_ui_open: snaps_open.len(),
-                ui_open_aggregate: Some(agg_open),
-                notes: "Measured after ingesting 50 text items + 8 640x360 DIB images; UI opened via `Ditto.exe /Open`.".into(),
-            });
-
-            let _ = child.kill();
-            let _ = child.wait();
-            kill_pids(&find_pids_by_exe_name("ditto.exe"));
-            std::thread::sleep(Duration::from_millis(250));
-        }
-    }
-
-    // 2. CopyQ Portable 17.0.0
-    let copyq_candidates = [
-        PathBuf::from(r"d:\ClipVault\.tools\competitors\copyq\copyq.exe"),
-        PathBuf::from(r"d:\ClipVault\.tools\competitors\copyq\copyq-17.0.0\copyq.exe"),
-    ];
-    let copyq_bin = copyq_candidates
-        .into_iter()
-        .find(|p| p.exists())
-        .or_else(|| {
-            fs::read_dir(r"d:\ClipVault\.tools\competitors\copyq")
-                .ok()?
-                .flatten()
-                .map(|e| e.path().join("copyq.exe"))
-                .find(|p| p.exists())
-        });
-
-    if let Some(c_exe) = copyq_bin {
-        println!(
-            "[Competitor] Benchmarking portable CopyQ ({})...",
-            c_exe.display()
-        );
-        kill_pids(&find_pids_by_exe_name("copyq.exe"));
-        std::thread::sleep(Duration::from_millis(300));
-        let cq_cfg = work_root.join("copyq_cfg");
-        let _ = fs::create_dir_all(&cq_cfg);
-
-        if let Ok(mut server) = Command::new(&c_exe)
-            .current_dir(c_exe.parent().unwrap())
-            .env("APPDATA", &appdata)
-            .env("LOCALAPPDATA", &localappdata)
-            .env("COPYQ_SETTINGS_PATH", &cq_cfg)
-            .spawn()
-        {
-            std::thread::sleep(Duration::from_secs(5));
-            for i in 0..50 {
-                set_clipboard_text(&format!("Competitor shared text workload #{i} தமிழ் हिन्दी"));
-                std::thread::sleep(Duration::from_millis(30));
-            }
-            for i in 0..8 {
-                let dib = make_dib_bytes(640, 360, i as u8);
-                set_clipboard_raw(8, &dib);
-                std::thread::sleep(Duration::from_millis(60));
-            }
-            std::thread::sleep(Duration::from_secs(3));
-
-            let pids_t0 = find_pids_by_exe_name("copyq.exe");
-            let snaps_t0: Vec<ProcessTelemetry> = pids_t0
-                .iter()
-                .filter_map(|&p| sample_process_telemetry(p).ok())
-                .collect();
-            let agg_t0 = aggregate_telemetry(&snaps_t0);
-            std::thread::sleep(Duration::from_secs(15));
-            let snaps_t1: Vec<ProcessTelemetry> = pids_t0
-                .iter()
-                .filter_map(|&p| sample_process_telemetry(p).ok())
-                .collect();
-            let agg_t1 = aggregate_telemetry(&snaps_t1);
-            let cpu_15s = (agg_t1.total_cpu_ms() - agg_t0.total_cpu_ms()).max(0.0);
-
-            // Show CopyQ main window (`copyq.exe show`) without risking blocking stdout EOF
-            let _ = Command::new(&c_exe)
-                .arg("show")
-                .current_dir(c_exe.parent().unwrap())
-                .env("APPDATA", &appdata)
-                .env("LOCALAPPDATA", &localappdata)
-                .env("COPYQ_SETTINGS_PATH", &cq_cfg)
-                .spawn();
-            std::thread::sleep(Duration::from_secs(2));
-            let pids_open = find_pids_by_exe_name("copyq.exe");
-            let snaps_open: Vec<ProcessTelemetry> = pids_open
-                .iter()
-                .filter_map(|&p| sample_process_telemetry(p).ok())
-                .collect();
-            let agg_open = aggregate_telemetry(&snaps_open);
-
-            results.push(CompetitorMeasurement {
-                app_name: "CopyQ (Portable 64-bit)".into(),
-                version: "17.0.0".into(),
-                process_count_idle: snaps_t1.len(),
-                background_idle: agg_t1,
-                idle_cpu_15s_ms: cpu_15s,
-                process_count_ui_open: snaps_open.len(),
-                ui_open_aggregate: Some(agg_open),
-                notes: "Aggregate across all active `copyq.exe` server + clipboard-monitor processes; UI shown via `copyq.exe show`.".into(),
-            });
-
-            if let Ok(mut ex) = Command::new(&c_exe)
-                .arg("exit")
-                .current_dir(c_exe.parent().unwrap())
-                .env("APPDATA", &appdata)
-                .env("LOCALAPPDATA", &localappdata)
-                .env("COPYQ_SETTINGS_PATH", &cq_cfg)
-                .spawn()
-            {
-                std::thread::sleep(Duration::from_millis(500));
-                let _ = ex.kill();
-                let _ = ex.wait();
-            }
-            let _ = server.kill();
-            let _ = server.wait();
-            kill_pids(&find_pids_by_exe_name("copyq.exe"));
-        }
-    }
-
-    results
 }
 
 fn spawn_daemon_for_bench(
@@ -746,11 +432,11 @@ fn main() -> Result<(), String> {
     let daemon_exe_bytes = fs::metadata(&daemon_exe).map(|m| m.len()).unwrap_or(0);
     let ui_exe_bytes = fs::metadata(&ui_exe).map(|m| m.len()).unwrap_or(0);
 
-    let work_root = PathBuf::from(r"d:\ClipVault\.tools\tmp\stage7_bench");
+    let work_root = std::env::temp_dir().join("clipvault_bench_suite");
     let _ = fs::remove_dir_all(&work_root);
     fs::create_dir_all(&work_root).map_err(|e| e.to_string())?;
 
-    println!("[Stage 7] 0. Running SQLite Connection Mode Benchmark (OpenOnDemand vs PersistentBounded)...");
+    println!("[Bench] 0. Running SQLite Connection Mode Benchmark (OpenOnDemand vs PersistentBounded)...");
     let conn_bench = benchmark_connection_modes(&work_root.join("conn_bench"), 300)?;
     println!(
         "  -> 300 Writes: OpenOnDemand = {:.1} ms vs Persistent = {:.1} ms | Search Avg: OpenOnDemand = {:.1} us vs Persistent = {:.1} us",
@@ -765,7 +451,7 @@ fn main() -> Result<(), String> {
     // =========================================================================
     // Scenario 1: Fresh Startup
     // =========================================================================
-    println!("[Stage 7] Scenario 1: Fresh Startup...");
+    println!("[Bench] Scenario 1: Fresh Startup...");
     let pipe1 = format!(r"\\.\pipe\ClipVault_S1_{}", std::process::id());
     let (mut c1, cold_daemon_startup_ms) = spawn_daemon_for_bench(
         &daemon_exe,
@@ -797,7 +483,7 @@ fn main() -> Result<(), String> {
     // =========================================================================
     // Scenario 4: 1,000 Text Entries
     // =========================================================================
-    println!("[Stage 7] Scenario 4: 1,000 Text Entries...");
+    println!("[Bench] Scenario 4: 1,000 Text Entries...");
     let s4_dir = work_root.join("s4_1k");
     let t_s4 = Instant::now();
     populate_mixed_entries(&s4_dir, 1_000)?;
@@ -827,7 +513,7 @@ fn main() -> Result<(), String> {
     // Scenario 6 & 7: 100 Images of Varied Resolutions (64x64 up to 3840x2160 4K) + Live Screenshots
     // =========================================================================
     println!(
-        "[Stage 7] Scenarios 6 & 7: 100 Varied-Resolution Images (up to 4K) & Live Screenshots..."
+        "[Bench] Scenarios 6 & 7: 100 Varied-Resolution Images (up to 4K) & Live Screenshots..."
     );
     let s6_dir = work_root.join("s6_images");
     let s6_store = VaultStorage::open(&s6_dir, ConnectionMode::OpenOnDemand)?;
@@ -912,7 +598,9 @@ fn main() -> Result<(), String> {
     // =========================================================================
     // Scenarios 8, 9, 10: 100 Copied Files, Multi-File Selection, & 512 MiB Large Video Reference
     // =========================================================================
-    println!("[Stage 7] Scenarios 8, 9, 10: 100 Files, Multi-File Selection, & 512 MiB Video Reference...");
+    println!(
+        "[Bench] Scenarios 8, 9, 10: 100 Files, Multi-File Selection, & 512 MiB Video Reference..."
+    );
     let s8_dir = work_root.join("s8_files");
     let sample_files_dir = work_root.join("sample_files");
     fs::create_dir_all(sample_files_dir.join("nested_folder")).map_err(|e| e.to_string())?;
@@ -1017,7 +705,7 @@ fn main() -> Result<(), String> {
     // =========================================================================
     // Scenario 11: Rapid Clipboard Changes (100 burst)
     // =========================================================================
-    println!("[Stage 7] Scenario 11: 100 Rapid Clipboard Burst...");
+    println!("[Bench] Scenario 11: 100 Rapid Clipboard Burst...");
     let s11_dir = work_root.join("s11_stress");
     let pipe11 = format!(r"\\.\pipe\ClipVault_S11_{}", std::process::id());
     let (mut c11, _) = spawn_daemon_for_bench(&daemon_exe, &ui_exe, &s11_dir, &pipe11, None)?;
@@ -1061,7 +749,7 @@ fn main() -> Result<(), String> {
     // =========================================================================
     // Scenario 12: Large 3.26 MiB Multiline Text Payload (isolated fresh daemon)
     // =========================================================================
-    println!("[Stage 7] Scenario 12: Isolated 3.26 MiB Large Text Payload...");
+    println!("[Bench] Scenario 12: Isolated 3.26 MiB Large Text Payload...");
     let s12_dir = work_root.join("s12_large_text");
     let pipe12 = format!(r"\\.\pipe\ClipVault_S12_{}", std::process::id());
     let (mut c12, _) = spawn_daemon_for_bench(&daemon_exe, &ui_exe, &s12_dir, &pipe12, None)?;
@@ -1103,7 +791,7 @@ fn main() -> Result<(), String> {
     // =========================================================================
     // Scenario 16: Database Recovery After Unexpected Termination (TerminateProcess)
     // =========================================================================
-    println!("[Stage 7] Scenario 16: WAL Crash Recovery After Unexpected Termination...");
+    println!("[Bench] Scenario 16: WAL Crash Recovery After Unexpected Termination...");
     let s16_dir = work_root.join("s16_crash");
     populate_mixed_entries(&s16_dir, 200)?;
     let pipe16 = format!(r"\\.\pipe\ClipVault_S16_{}", std::process::id());
@@ -1164,7 +852,7 @@ fn main() -> Result<(), String> {
     // Scenarios 5, 14, 13, and 2: 10,000 Populated Entries, FTS5 Search Latency,
     // 20x Repeated UI Popup Cycles, Open-Interface Measurement, & 10-Minute Live Idle Stabilization!
     // =========================================================================
-    println!("[Stage 7] Scenario 5: Populating 10,000 realistic mixed entries (text, links, images + thumbnails)...");
+    println!("[Bench] Scenario 5: Populating 10,000 realistic mixed entries (text, links, images + thumbnails)...");
     let s5_dir = work_root.join("s5_10k_vault");
     let t_s5 = Instant::now();
     populate_mixed_entries(&s5_dir, 10_000)?;
@@ -1174,7 +862,7 @@ fn main() -> Result<(), String> {
         .unwrap_or(0);
 
     // Scenario 14a: Direct FTS5 search latency over 10,000 entries
-    println!("[Stage 7] Scenario 14: Benchmarking FTS5 search latency across 10,000 entries...");
+    println!("[Bench] Scenario 14: Benchmarking FTS5 search latency across 10,000 entries...");
     let search_terms = [
         "token_17",
         "தமிழ்",
@@ -1203,6 +891,24 @@ fn main() -> Result<(), String> {
         spawn_daemon_for_bench(&daemon_exe, &ui_exe, &s5_dir, &pipe10k, Some(4))?;
 
     // Scenario 14b: End-to-end Named Pipe IPC + FTS5 search latency over 10,000 entries
+    // Activates the UI-session-scoped bounded read connection (`cache_size = -512; mmap_size = 0`)
+    // just as `clipvault-ui.exe` does, and releases it immediately after the search session ends.
+    let _ = call_ipc(
+        &pipe10k,
+        &IpcRequest::SetUiSessionActive { active: true },
+        Duration::from_secs(2),
+    )?;
+    // Warm up prepared statement cache once (mirrors initial UI open query)
+    let _ = call_ipc(
+        &pipe10k,
+        &IpcRequest::QueryItems {
+            filter: SidebarFilter::All,
+            search: "token_17".into(),
+            offset: 0,
+            limit: 36,
+        },
+        Duration::from_secs(2),
+    )?;
     let ipc_latencies = {
         let mut lats = Vec::with_capacity(120);
         for i in 0..120 {
@@ -1222,14 +928,42 @@ fn main() -> Result<(), String> {
         }
         compute_percentiles(lats)
     };
+    let _ = call_ipc(
+        &pipe10k,
+        &IpcRequest::SetUiSessionActive { active: false },
+        Duration::from_secs(2),
+    )?;
     println!(
-        "  -> 10k FTS5 Search: Direct p50 = {:.0} us / p95 = {:.0} us | IPC p50 = {:.0} us / p95 = {:.0} us",
+        "  -> 10k FTS5 Search: Direct p50 = {:.0} us / p95 = {:.0} us | IPC (Active UI Session) p50 = {:.0} us / p95 = {:.0} us",
         direct_latencies.p50_us, direct_latencies.p95_us, ipc_latencies.p50_us, ipc_latencies.p95_us
     );
 
-    // Scenario 13 + Open-Interface Measurement (Section 2):
-    // Open UI, scroll 4 pages of history & thumbnails, measure aggregate RAM, and repeat 20 open/close cycles!
-    println!("[Stage 7] Scenario 13 & Open-UI Budget Check: Running 20 popup open/scroll/close cycles on 10,000-entry DB...");
+    // Measure Mode A: Compact Quick-Paste Widget (`--mode widget`) aggregate RAM on 10,000-entry DB
+    println!("[Bench] Measuring Quick-Paste Widget (`--mode widget`) aggregate RAM on 10,000-entry DB...");
+    let _ = call_ipc(
+        &pipe10k,
+        &IpcRequest::OpenUiMode {
+            mode: UiLaunchMode::Widget,
+        },
+        Duration::from_secs(3),
+    )?;
+    let widget_pid = wait_for_ui_pid(&pipe10k, Duration::from_secs(10))?;
+    std::thread::sleep(Duration::from_millis(650));
+    let widget_ui_daemon = sample_process_telemetry(daemon_10k.id())?;
+    let widget_ui_ui = sample_process_telemetry(widget_pid)?;
+    let widget_ui_agg = aggregate_telemetry(&[widget_ui_daemon.clone(), widget_ui_ui.clone()]);
+    let _ = call_ipc(&pipe10k, &IpcRequest::CloseUiWindow, Duration::from_secs(5))?;
+    println!(
+        "  -> Quick-Paste Widget (10k DB): Daemon = {:.2} MiB + Widget UI = {:.2} MiB -> Aggregate Private WS = {:.2} MiB ({} B) [Target <= 25.00 MiB]",
+        widget_ui_daemon.private_ws_mib(),
+        widget_ui_ui.private_ws_mib(),
+        widget_ui_agg.private_ws_mib(),
+        widget_ui_agg.private_working_set_bytes
+    );
+
+    // Scenario 13 + Open-Interface Full Library Measurement:
+    // Open Full Library UI, scroll 4 pages of history & thumbnails, measure aggregate RAM, and repeat 20 cycles!
+    println!("[Bench] Scenario 13 & Full Library Budget Check: Running 20 library open/scroll/close cycles on 10,000-entry DB...");
     let t_s13 = Instant::now();
     let mut cold_ui_popup_ms = 0.0;
     let mut warm_ui_popup_ms = 0.0;
@@ -1241,7 +975,13 @@ fn main() -> Result<(), String> {
 
     for cycle in 1..=20 {
         let t_open = Instant::now();
-        let _ = call_ipc(&pipe10k, &IpcRequest::OpenUiWindow, Duration::from_secs(3))?;
+        let _ = call_ipc(
+            &pipe10k,
+            &IpcRequest::OpenUiMode {
+                mode: UiLaunchMode::Library,
+            },
+            Duration::from_secs(3),
+        )?;
         let ui_pid = wait_for_ui_pid(&pipe10k, Duration::from_secs(10))?;
         let open_ms = t_open.elapsed().as_secs_f64() * 1000.0;
         if cycle == 1 {
@@ -1319,10 +1059,10 @@ fn main() -> Result<(), String> {
     scenarios.push(ScenarioObservation {
         id: 14,
         name: "FTS5 search latency across 10,000 populated entries".into(),
-        passed: ipc_latencies.p95_us < 15_000.0,
+        passed: ipc_latencies.p95_us < 2_000.0,
         duration_ms: ipc_latencies.avg_us / 1000.0,
         notes: format!(
-            "Direct SQLite p50 = {:.0} us (p95 = {:.0} us); End-to-end IPC p50 = {:.0} us (p95 = {:.0} us)",
+            "Direct SQLite p50 = {:.0} us (p95 = {:.0} us); Active-UI IPC p50 = {:.0} us (p95 = {:.0} us)",
             direct_latencies.p50_us, direct_latencies.p95_us, ipc_latencies.p50_us, ipc_latencies.p95_us
         ),
         daemon_metrics: None,
@@ -1338,18 +1078,12 @@ fn main() -> Result<(), String> {
     let _ = daemon_10k.wait();
 
     // =========================================================================
-    // Competitor Head-to-Head Benchmark (Ditto Portable & CopyQ Portable)
-    // Run BEFORE the clean 10-minute idle run so ClipVault's 10-minute idle stabilization is undisturbed!
-    // =========================================================================
-    let competitors = benchmark_competitors(&work_root, &daemon_exe, &ui_exe);
-
-    // =========================================================================
-    // Scenario 2 (Section 2 Official Background Measurement):
+    // Scenario 2 (Official Background Measurement):
     // Clean release build, Windows 11, Interface closed, Monitoring active, 10,000 DB entries,
     // >= 10 minutes (600 seconds) of undisturbed idle stabilization!
     // =========================================================================
     println!(
-        "[Stage 7] Scenario 2: Launching clean release `clipvault.exe` on 10,000-entry DB for {idle_secs}s undisturbed idle stabilization..."
+        "[Bench] Scenario 2: Launching clean release `clipvault.exe` on 10,000-entry DB for {idle_secs}s undisturbed idle stabilization..."
     );
     let pipe_idle = format!(r"\\.\pipe\ClipVault_Idle10M_{}", std::process::id());
     let (mut idle_daemon, _) =
@@ -1450,7 +1184,7 @@ fn main() -> Result<(), String> {
     scenarios.sort_by_key(|s| s.id);
 
     let report_data = FullPerformanceReportData {
-        generated_date: "2026-12-29".into(),
+        generated_date: "2026-12-30".into(),
         clipvault_daemon_exe_bytes: daemon_exe_bytes,
         clipvault_ui_exe_bytes: ui_exe_bytes,
         sqlite_connection_benchmark: conn_bench,
@@ -1460,18 +1194,20 @@ fn main() -> Result<(), String> {
         db_10k_sqlite_bytes: db_10k_bytes,
         idle_10min_timeline: idle_timeline,
         idle_10min_cpu_delta_ms: idle_cpu_delta_ms,
+        widget_ui_10k_daemon: widget_ui_daemon,
+        widget_ui_10k_ui: widget_ui_ui,
+        widget_ui_10k_aggregate: widget_ui_agg,
         open_ui_10k_daemon: open_ui_daemon,
         open_ui_10k_ui: open_ui_ui,
         open_ui_10k_aggregate: open_ui_agg,
         search_latency_direct_10k: direct_latencies,
         search_latency_ipc_10k: ipc_latencies,
         scenarios,
-        competitors,
     };
 
-    let out_dir = Path::new(r"d:\ClipVault\bench-results");
-    fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-    let json_out = out_dir.join("stage7_full_benchmark.json");
+    let out_dir = bench_results_dir();
+    fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+    let json_out = out_dir.join("benchmark_report.json");
     fs::write(
         &json_out,
         serde_json::to_string_pretty(&report_data).map_err(|e| e.to_string())?,
@@ -1479,7 +1215,7 @@ fn main() -> Result<(), String> {
     .map_err(|e| e.to_string())?;
 
     println!(
-        "[Stage 7] Complete! Raw telemetry saved to {}",
+        "[Bench] Complete! Raw telemetry saved to {}",
         json_out.display()
     );
     Ok(())

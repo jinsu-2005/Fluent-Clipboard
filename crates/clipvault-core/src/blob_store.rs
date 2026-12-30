@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn stores_content_addressed_and_dpapi_encrypted_blobs_and_streams_snapshots() {
-        let dir = PathBuf::from(r"d:\ClipVault\.tools\tmp\test_blob_store");
+        let dir = std::env::temp_dir().join("clipvault_test_blob_store");
         let _ = std::fs::remove_dir_all(&dir);
         let store = BlobStore::new(&dir).expect("init blob store");
 
