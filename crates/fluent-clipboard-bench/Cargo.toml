@@ -1,0 +1,22 @@
+[package]
+name = "fluent-clipboard-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description.workspace = true
+
+[[bin]]
+name = "fluent-clipboard-bench"
+path = "src/main.rs"
+
+[dependencies]
+fluent-clipboard-core = { path = "../fluent-clipboard-core" }
+fluent-clipboard-ipc = { path = "../fluent-clipboard-ipc" }
+windows.workspace = true
+rusqlite.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true

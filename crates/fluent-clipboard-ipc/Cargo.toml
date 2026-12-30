@@ -1,0 +1,15 @@
+[package]
+name = "fluent-clipboard-ipc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description.workspace = true
+
+[dependencies]
+fluent-clipboard-core = { path = "../fluent-clipboard-core" }
+windows.workspace = true
+serde.workspace = true
+serde_json.workspace = true

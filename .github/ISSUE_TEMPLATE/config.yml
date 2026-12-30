@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, Ideas & Show-and-Tell
+    url: https://github.com/jinsu-2005/Fluent-Clipboard/discussions
+    about: Ask questions, share ideas, or chat with the community in GitHub Discussions.
+  - name: Security & Privacy Policy
+    url: https://github.com/jinsu-2005/Fluent-Clipboard/blob/main/SECURITY.md
+    about: Read how Fluent Clipboard keeps your clipboard 100% local and private.

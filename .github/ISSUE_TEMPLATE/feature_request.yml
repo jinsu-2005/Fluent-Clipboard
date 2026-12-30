@@ -1,0 +1,28 @@
+name: Feature Request
+description: Suggest an improvement or new idea for Fluent Clipboard.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a great idea? Feel free to share it here or start a conversation in [GitHub Discussions](https://github.com/jinsu-2005/Fluent-Clipboard/discussions).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the workflow or pain point you ran into.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like to see?
+      description: Describe your ideal behavior or UI improvement.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Any extra notes?
+      description: Mockups, examples, or tradeoffs to keep in mind (especially keeping RAM/CPU ultra-low).

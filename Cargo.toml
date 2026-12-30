@@ -1,17 +1,21 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/clipvault-core",
-    "crates/clipvault-ipc",
-    "crates/clipvault-ui",
-    "crates/clipvault-host",
-    "crates/clipvault-bench",
+    "crates/fluent-clipboard-core",
+    "crates/fluent-clipboard-ipc",
+    "crates/fluent-clipboard-ui",
+    "crates/fluent-clipboard-host",
+    "crates/fluent-clipboard-bench",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 license = "GPL-3.0-only"
+authors = ["Jinsu J <jinsu.j2005@gmail.com>"]
+repository = "https://github.com/jinsu-2005/Fluent-Clipboard"
+homepage = "https://jinsu-2005.github.io/Fluent-Clipboard/"
+description = "Ultra-lightweight, local-first clipboard manager for Windows 11"
 
 [workspace.dependencies]
 windows = { version = "0.62.2", features = [
@@ -34,6 +38,7 @@ windows = { version = "0.62.2", features = [
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Dwm",
     "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_Registry",

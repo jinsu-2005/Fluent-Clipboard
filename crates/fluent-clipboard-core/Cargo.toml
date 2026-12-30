@@ -1,0 +1,20 @@
+[package]
+name = "fluent-clipboard-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description.workspace = true
+
+[dependencies]
+windows.workspace = true
+rusqlite.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+
+[dev-dependencies]
+windows-core = "0.62.2"

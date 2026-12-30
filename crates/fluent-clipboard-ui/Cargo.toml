@@ -1,0 +1,28 @@
+[package]
+name = "fluent-clipboard-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description.workspace = true
+
+[[bin]]
+name = "fluent-clipboard-ui"
+path = "src/main.rs"
+
+[dependencies]
+fluent-clipboard-core = { path = "../fluent-clipboard-core" }
+fluent-clipboard-ipc = { path = "../fluent-clipboard-ipc" }
+image.workspace = true
+serde_json.workspace = true
+slint.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Networking_WinHttp",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_UI_Controls",
+] }
+
+[build-dependencies]
+slint-build = "1.19.1"

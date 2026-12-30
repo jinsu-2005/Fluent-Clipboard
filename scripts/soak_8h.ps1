@@ -2,5 +2,5 @@
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
-& "$RepoRoot\target\release\clipvault-bench.exe" --soak-seconds 28800 --periodic-activity
+& "$RepoRoot\target\release\fluent-clipboard-bench.exe" --soak-seconds 28800 --periodic-activity
 exit $LASTEXITCODE

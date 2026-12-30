@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="58" viewBox="0 0 210 58" role="img" aria-label="Microsoft Store - Launching Soon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#171b24"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="pill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.14"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="208.5" height="56.5" rx="10" fill="url(#bg)" stroke="#303846" stroke-width="1.5"/>
+  <!-- Four-pane Windows/Store Mark -->
+  <g transform="translate(16, 15)">
+    <rect x="0" y="0" width="12.5" height="12.5" rx="1.5" fill="#f25022"/>
+    <rect x="14.5" y="0" width="12.5" height="12.5" rx="1.5" fill="#7fba00"/>
+    <rect x="0" y="14.5" width="12.5" height="12.5" rx="1.5" fill="#00a4ef"/>
+    <rect x="14.5" y="14.5" width="12.5" height="12.5" rx="1.5" fill="#ffb900"/>
+  </g>
+  <!-- Launching Soon Pill -->
+  <rect x="54" y="9" width="90" height="15" rx="7.5" fill="url(#pill)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.9"/>
+  <text x="99" y="19.3" text-anchor="middle" fill="#38bdf8" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.7">LAUNCHING SOON</text>
+  <!-- Microsoft Store Label -->
+  <text x="54" y="43" fill="#f8fafc" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16.5" font-weight="600" letter-spacing="-0.2">Microsoft Store</text>
+</svg>

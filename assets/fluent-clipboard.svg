@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="backCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <linearGradient id="boardGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="paperGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e0f2fe"/>
+    </linearGradient>
+    <linearGradient id="claspGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="50%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="bar1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="bar2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+    <linearGradient id="bar3" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Vibrant violet-indigo layered back card (full-bleed scale) -->
+  <rect x="52" y="42" width="190" height="204" rx="38" fill="url(#backCard)"/>
+
+  <!-- Primary vibrant azure-cyan clipboard board -->
+  <rect x="14" y="28" width="196" height="218" rx="38" fill="url(#boardGrad)"/>
+  <rect x="17" y="31" width="190" height="212" rx="35" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="4"/>
+
+  <!-- Luminous frosted-white inner sheet -->
+  <rect x="34" y="62" width="156" height="164" rx="22" fill="url(#paperGrad)"/>
+
+  <!-- Colorful crisp content bars -->
+  <rect x="54" y="96" width="116" height="22" rx="11" fill="url(#bar1)"/>
+  <rect x="54" y="136" width="116" height="20" rx="10" fill="url(#bar2)"/>
+  <rect x="54" y="174" width="80" height="20" rx="10" fill="url(#bar3)"/>
+
+  <!-- Gleaming golden-amber top clipboard clasp -->
+  <rect x="60" y="8" width="104" height="48" rx="18" fill="url(#claspGrad)"/>
+  <rect x="63" y="11" width="98" height="42" rx="15" fill="none" stroke="#fef9c3" stroke-opacity="0.6" stroke-width="3"/>
+  <rect x="90" y="24" width="44" height="14" rx="7" fill="#1e3a8a"/>
+</svg>

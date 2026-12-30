@@ -1,61 +1,49 @@
-# ClipVault Privacy & Security Policy
+# Privacy & Security Policy
 
-**Last Updated:** 2026-12-30
-
----
-
-## 1. Guiding Security Invariants
-
-A clipboard manager observes sensitive workflows. ClipVault enforces five core invariants:
-
-1. **Explicit Informed Consent:** Clipboard monitoring stays **Off** until the user explicitly enables it on first launch.
-2. **100% Local-First, Zero Network:** ClipVault links zero HTTP, TLS, cloud-sync, or telemetry crates, opens zero network sockets, requires no account, and never transmits clipboard content off-device.
-3. **Conservative OS Privacy Signal Compliance:** Windows clipboard privacy formats are checked *before* reading any content handle.
-4. **Untrusted Input Discipline:** Every byte read from `GetClipboardData` or OLE `IDataObject` is parsed as untrusted external data with strict size and dimension bounds.
-5. **Honest Cryptographic Claims:** Optional Windows DPAPI encryption has a clearly documented threat model, including how local full-text search indexes behave.
+**Last Updated:** 2026-12-30  
+**Applies to:** Fluent Clipboard `v1.0.0` and later
 
 ---
 
-## 2. Clipboard Privacy Controls & Exclusion Signals
+## Our Privacy Promise
 
-### 2.1 Automatic OS Signal & Password-Manager Enforcement
-When **Ignore password managers** is enabled (default **On**), ClipVault checks both the source process and enumerated clipboard formats *before* reading any payload:
+Your clipboard regularly holds sensitive information. **Fluent Clipboard** is built around five strict rules:
 
-- **`ExcludeClipboardContentFromMonitorProcessing`**: Immediately closes the clipboard and discards the event (zero bytes read, zero rows written).
-- **`CanIncludeInClipboardHistory = 0`**: Immediately closes the clipboard and discards the event.
-- **`Clipboard Viewer Ignore`**: Legacy ignore marker emitted by password managers — immediately discarded.
-- **Excluded Applications:** Case-insensitive process matching (defaulting to Bitwarden, 1Password, KeePass, KeePassXC, Proton Pass, and Windows Security, plus user-added apps in Settings).
-- **`CanUploadToCloudClipboard = 0`**: Tracked separately from local history eligibility because ClipVault has no cloud sync; optionally skipped via privacy configuration.
-
-### 2.2 User Controls & Sensitive-Pattern Detection
-- **One-Click Pause Monitoring:** Available from both the dark-mode tray menu and the UI top bar. While paused, `WM_CLIPBOARDUPDATE` returns immediately without calling `OpenClipboard`.
-- **Advisory Secret Heuristics:** Flags common token prefixes (OpenAI/Stripe keys, GitHub PATs, Slack tokens, AWS access keys, PEM private keys) so flagged items are redacted in SQLite and omitted from plaintext search indexes. Heuristics are advisory only and complement OS exclusion signals rather than replacing them.
+1. **Explicit Opt-In:** Clipboard monitoring stays **Off** until you turn it on during first launch.
+2. **100% Local-First, Zero Telemetry:** Your clipboard history never leaves your PC. The background service (`fluent-clipboard.exe`) links zero HTTP, TLS, or network libraries and never opens a network socket. The only network request in the entire app is a single manual HTTPS check via Windows-native WinHTTP when *you* click **Check for updates** on the **About** page.
+3. **Automatic Password Manager Protection:** Fluent Clipboard checks Windows clipboard privacy flags and the source app *before* reading any clipboard bytes.
+4. **Strict Input Safety:** All clipboard data and OLE virtual files are treated as untrusted input with strict memory/dimension caps and path-traversal sanitization.
+5. **Honest Encryption Disclosure:** Optional Windows DPAPI encryption is documented transparently, including what it protects and what it does not.
 
 ---
 
-## 3. Optional Windows DPAPI Encryption & Threat Model
+## Automatic Privacy Exclusions
 
-When **Encrypt saved history** is enabled:
+When **Ignore password managers** is enabled (default **On**), Fluent Clipboard immediately ignores clips from:
 
-- **What DPAPI Protects Against:**
-  - Offline inspection of raw external blob files (`blobs/<aa>/<hash>.bin`) or exported backups by another Windows local user account on the same machine, or reading raw blob files copied off an unencrypted drive without the user's Windows DPAPI credentials (`CryptProtectData` with `CRYPTPROTECT_UI_FORBIDDEN` and per-item entropy).
-- **What DPAPI Does NOT Protect Against:**
-  - Malware or any process running **under the same logged-in Windows user account**, because same-user processes can call `CryptUnprotectData` directly.
-  - Physical memory inspection while an item is actively displayed in the UI.
-
-### Searchable FTS5 Index Trade-Off (Honest Disclosure)
-Encrypting external blob files does **not** encrypt plaintext search tokens stored inside SQLite's `items_fts` virtual table:
-
-1. For items flagged as **sensitive**, `text_preview` is redacted in SQLite and **omitted from `items_fts`**, while the full payload is DPAPI-encrypted on disk.
-2. For standard unflagged items when **Encrypt saved history** is enabled, multi-kilobyte payloads, images, and file snapshots on disk are DPAPI-encrypted, while **FTS5 search tokens in `clipvault.db` remain plaintext on local disk** so instant sub-2 ms local search remains functional.
+- **Windows Clipboard Privacy Signals:** `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0`, and `Clipboard Viewer Ignore`.
+- **Password Managers & OS Security Prompts:** Bitwarden, 1Password, KeePass, KeePassXC, Proton Pass, Dashlane, LastPass, NordPass, Enpass, RoboForm, Windows Security, CredentialUIBroker, and LockApp.
+- **Advisory Secret Detection:** Common API keys and tokens (OpenAI, Stripe, GitHub PATs, AWS keys, Slack tokens, PEM private keys) are automatically redacted from previews and omitted from full-text search indexes.
 
 ---
 
-## 4. Zero-Network Dependencies & Audited Win32/COM `unsafe` Boundaries
+## Optional Windows DPAPI Encryption
 
-- **Zero Network Surface:** Auditing the full workspace dependency graph confirms zero networking, HTTP, TLS, cloud SDK, or telemetry crates across `clipvault-core`, `clipvault-ipc`, `clipvault-host`, and `clipvault-ui`.
-- **Isolated `unsafe` Boundaries:** All `unsafe` blocks are confined to thin, documented Win32/COM FFI wrappers with RAII cleanup invariants:
-  - `clipvault-core`: `OpenClipboard`/`CloseClipboard` (`ClipboardGuard`), bounded `GlobalLock` copies within `GlobalSize` & payload caps (`4 MiB` text, `64 MiB` / `16384×16384` images, `4096` paths), isolated STA COM `OleGetClipboard`/`IStream` streaming with path-traversal filename sanitization, `IShellItemImageFactory` thumbnails, and `CryptProtectData`/`CryptUnprotectData` (`LocalFree` cleanup).
-  - `clipvault-ipc`: Local-only Named Pipe (`CreateNamedPipeW` with `PIPE_REJECT_REMOTE_CLIENTS`) rejecting all remote SMB connections at the Windows kernel boundary.
-  - `clipvault-host` & `clipvault-ui`: Win32 message loop, `AddClipboardFormatListener`, `RegisterHotKey`, dark-mode `uxtheme.dll` tray menu, per-user `HKCU` Run registry key, and DWM window attributes.
-- **Safe Diagnostics:** Diagnostics record sequence numbers, format names, byte sizes, and timings — never raw clipboard text, file paths, or URLs.
+When **Encrypt saved history** is turned on in Settings:
+
+- Stored payload blobs (`blobs/<aa>/<hash>.dpapi`) are encrypted with your Windows user account credentials (`CryptProtectData` with `CRYPTPROTECT_UI_FORBIDDEN` and per-item entropy), and existing unencrypted blobs are migrated in the background.
+- **Protects against:** Another Windows user account on the same PC, or someone copying raw blob files off your drive without your Windows user credentials.
+- **Does NOT protect against:** Malware already running under your logged-in Windows user account (which can call `CryptUnprotectData` as you) or live memory inspection while an item is open on screen.
+- **Search Index Trade-Off:** Sensitive-flagged items are redacted and omitted from `items_fts`. For normal unflagged items, external blobs are DPAPI-encrypted while search tokens inside `fluent-clipboard.db` remain locally indexed so instant sub-2 ms search keeps working.
+
+---
+
+## Hardened Local IPC
+
+Communication between `fluent-clipboard.exe` and `fluent-clipboard-ui.exe` runs exclusively over a local Windows Named Pipe (`PIPE_REJECT_REMOTE_CLIENTS`) locked down with a per-user Windows SDDL DACL (`D:(A;;GA;;;<UserSID>)(A;;GA;;;SY)`), blocking both remote connections and other local Windows accounts at the OS kernel level.
+
+---
+
+## Reporting a Vulnerability
+
+If you discover a security or privacy issue in Fluent Clipboard, please do **not** post exploit details in a public issue. Email the maintainer directly at `jinsu.j2005@gmail.com` or open a private GitHub Security Advisory on [jinsu-2005/Fluent-Clipboard](https://github.com/jinsu-2005/Fluent-Clipboard/security/advisories).
