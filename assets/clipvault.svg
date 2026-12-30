@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="backSheet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="boardFill" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#1b3f6b"/>
+      <stop offset="55%" stop-color="#102948"/>
+      <stop offset="100%" stop-color="#0a192f"/>
+    </linearGradient>
+    <linearGradient id="boardRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="clipBar" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="accentLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Layered cyan/sky-blue back clipboard sheet -->
+  <rect x="64" y="48" width="144" height="178" rx="28" fill="url(#backSheet)"/>
+
+  <!-- Primary deep-navy rounded clipboard board -->
+  <rect x="44" y="34" width="148" height="184" rx="28" fill="url(#boardFill)"/>
+  <rect x="46.5" y="36.5" width="143" height="179" rx="25.5" fill="none" stroke="url(#boardRim)" stroke-width="5"/>
+
+  <!-- Sleek floating sky-blue/cyan top clipboard clasp -->
+  <rect x="82" y="18" width="72" height="34" rx="14" fill="url(#clipBar)"/>
+  <rect x="102" y="30" width="32" height="10" rx="5" fill="#0d223d"/>
+
+  <!-- Crisp layered content lines (sharp even at 16x16) -->
+  <rect x="74" y="88" width="88" height="16" rx="8" fill="url(#accentLine)"/>
+  <rect x="74" y="122" width="88" height="14" rx="7" fill="#e0f2fe" fill-opacity="0.92"/>
+  <rect x="74" y="154" width="60" height="14" rx="7" fill="#bae6fd" fill-opacity="0.72"/>
+</svg>

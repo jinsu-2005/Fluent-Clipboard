@@ -13,8 +13,8 @@
 | **OS** | Microsoft Windows 11, Version `10.0.26300` (x86_64) |
 | **CPU** | 12th Gen Intel Core i5-12500H (12 cores / 16 threads) |
 | **Memory** | 16 GiB RAM |
-| **Release Binary Sizes** | `clipvault.exe`: **`2.23 MiB`** (`2,337,792 B`) · `clipvault-ui.exe`: **`9.60 MiB`** (`10,070,528 B`) |
-| **10,000-Entry SQLite DB** | **`9.77 MiB`** (`10,248,192 B`, WAL mode, Migration v3 covering + partial indexes) |
+| **Release Binary Sizes** | `clipvault.exe`: **`2.36 MiB`** (`2,478,592 B`) · `clipvault-ui.exe`: **`10.92 MiB`** (`11,445,760 B`) |
+| **10,000-Entry SQLite DB** | **`9.77 MiB`** (`10,248,192 B`, WAL mode, Migration v4 covering + partial indexes) |
 
 ### Measurement Contract
 - Exact 64-bit byte counters queried via Win32 `K32GetProcessMemoryInfo` (`PROCESS_MEMORY_COUNTERS_EX2`: `PrivateWorkingSetSize`, `WorkingSetSize`, `PrivateUsage` / Commit, `PeakWorkingSetSize`).
@@ -97,7 +97,23 @@ Key search optimizations:
 
 ---
 
-## 6. Reproducing Benchmarks
+## 6. Renderer A/B Comparison (`winit-software` vs `winit-skia-software`)
+
+Measured on clean `--release` builds against an identical 120-item populated vault (40 × `1280×720` PNG screenshots + 80 text/link clips, 4 pages loaded, 80-step uncapped synchronous drag-resize sweep `900×600` ↔ `1900×1040` at 125% DPI) after moving thumbnail prescaling (`<= 280×180`), inspector image decoding (`<= 960×640`), Named Pipe polling, and settings writes off the UI thread:
+
+| Metric | `winit-software` *(Selected)* | `winit-skia-software` |
+|---|---:|---:|
+| **Sync Resize Latency (Avg / p50 / p95)** | **`12.09 ms` / `11.68 ms` / `16.75 ms`** | `15.27 ms` / `15.59 ms` / `20.16 ms` |
+| **80-Frame Resize Sweep CPU Time** | **`797 ms`** | `1,047 ms` |
+| **Widget Aggregate Private WS** | **`9.02 MiB`** (`1.30` + `7.72`) | `10.53 MiB` (`1.32` + `9.21`) |
+| **Library (4 pages) Aggregate Private WS** | **`18.57–19.76 MiB`** | `21.23–21.71 MiB` |
+| **`clipvault-ui.exe` Binary Size** | **`10.92 MiB`** (`11,445,760 B`) | `15.78 MiB` (`16,549,376 B`) |
+
+`winit-software` is selected: faster median/p95 drag-resize frame times, 24% lower CPU time, ~3 MiB lower Private WS, and 4.86 MiB smaller binary size.
+
+---
+
+## 7. Reproducing Benchmarks
 
 ```powershell
 # Build clean release binaries and run the benchmark suite (default 600s idle)

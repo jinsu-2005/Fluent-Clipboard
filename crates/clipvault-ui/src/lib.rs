@@ -1,19 +1,42 @@
 //! ClipVault Slint UI library: compiled components, bounded LRU thumbnail cache,
-//! magic-byte image decoding, and clean human formatting helpers.
+//! background-friendly magic-byte image decoding, and clean human formatting helpers.
 
 slint::include_modules!();
 
+pub mod updates;
+
+use clipvault_core::i18n;
 use image::imageops::FilterType;
-use slint::{Image, SharedPixelBuffer};
+use slint::{Color, Image, SharedPixelBuffer};
 use std::collections::VecDeque;
 use std::io::Cursor;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const PAGE_SIZE: usize = 36;
-pub const MAX_CACHED_THUMBNAILS: usize = 18;
+pub const THUMB_MAX_W: u32 = 280;
+pub const THUMB_MAX_H: u32 = 180;
+pub const MAX_CACHED_THUMBNAILS: usize = 32;
 pub const INSPECTOR_IMAGE_MAX_W: u32 = 960;
 pub const INSPECTOR_IMAGE_MAX_H: u32 = 640;
+
+/// Raw RGBA pixel buffer decoded off the UI thread (`Send`), converted to `slint::Image` in O(1) on UI thread.
+pub struct DecodedRgba {
+    pub pixels: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl DecodedRgba {
+    pub fn into_slint_image(self) -> Image {
+        let buf = SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+            &self.pixels,
+            self.width,
+            self.height,
+        );
+        Image::from_rgba8(buf)
+    }
+}
 
 /// Strictly bounded LRU cache of decoded RGBA thumbnail buffers to prevent unbounded UI memory growth.
 pub struct BoundedThumbnailCache {
@@ -37,6 +60,14 @@ impl BoundedThumbnailCache {
         self.entries.is_empty()
     }
 
+    pub fn get_cached(&mut self, key: &str) -> Option<Image> {
+        let pos = self.entries.iter().position(|(k, _)| k == key)?;
+        let entry = self.entries.remove(pos)?;
+        let img = entry.1.clone();
+        self.entries.push_back(entry);
+        Some(img)
+    }
+
     pub fn insert_decoded(&mut self, key: String, img: Image) {
         if let Some(pos) = self.entries.iter().position(|(k, _)| k == &key) {
             self.entries.remove(pos);
@@ -47,53 +78,76 @@ impl BoundedThumbnailCache {
     }
 
     pub fn get_or_load_disk(&mut self, path_str: &str) -> Option<Image> {
-        if let Some(pos) = self.entries.iter().position(|(k, _)| k == path_str) {
-            let entry = self.entries.remove(pos)?;
-            let img = entry.1.clone();
-            self.entries.push_back(entry);
-            return Some(img);
+        if let Some(hit) = self.get_cached(path_str) {
+            return Some(hit);
         }
-
-        let decoded = decode_image_file_bounded(Path::new(path_str), 360, 240)?;
+        let decoded = decode_image_file_bounded(Path::new(path_str), THUMB_MAX_W, THUMB_MAX_H)?;
         self.insert_decoded(path_str.to_string(), decoded.clone());
         Some(decoded)
     }
 }
 
-fn dynamic_to_bounded_slint_image(dyn_img: image::DynamicImage, max_w: u32, max_h: u32) -> Image {
+fn dynamic_to_bounded_rgba(dyn_img: image::DynamicImage, max_w: u32, max_h: u32) -> DecodedRgba {
     let resized = if dyn_img.width() > max_w || dyn_img.height() > max_h {
         dyn_img.resize(max_w, max_h, FilterType::Triangle)
     } else {
         dyn_img
     };
     let rgba = resized.to_rgba8();
-    let (w, h) = rgba.dimensions();
-    let buf = SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(rgba.as_raw(), w, h);
-    Image::from_rgba8(buf)
+    let (width, height) = rgba.dimensions();
+    DecodedRgba {
+        pixels: rgba.into_raw(),
+        width,
+        height,
+    }
 }
 
-/// Decodes an image file from disk using magic-byte format detection (works even for `.bin` blob paths).
+/// Decodes and prescales an image file on a worker thread using magic-byte header detection (handles `.bin` blobs).
+pub fn decode_rgba_file_bounded(path: &Path, max_w: u32, max_h: u32) -> Option<DecodedRgba> {
+    let reader = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
+    let decoded = reader.decode().ok()?;
+    Some(dynamic_to_bounded_rgba(decoded, max_w, max_h))
+}
+
+/// Decodes and prescales raw image bytes (e.g. DPAPI-decrypted PNG blobs) on a worker thread.
+pub fn decode_rgba_bytes_bounded(bytes: &[u8], max_w: u32, max_h: u32) -> Option<DecodedRgba> {
+    let reader = image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let decoded = reader.decode().ok()?;
+    Some(dynamic_to_bounded_rgba(decoded, max_w, max_h))
+}
+
+/// Decodes an image file from disk using magic-byte format detection into a `slint::Image`.
 pub fn decode_image_file(path: &Path) -> Option<Image> {
     decode_image_file_bounded(path, INSPECTOR_IMAGE_MAX_W, INSPECTOR_IMAGE_MAX_H)
 }
 
 /// Decodes an image file using header magic bytes and bounds dimensions to avoid multi-megabyte UI buffers.
 pub fn decode_image_file_bounded(path: &Path, max_w: u32, max_h: u32) -> Option<Image> {
-    let reader = image::ImageReader::open(path)
-        .ok()?
-        .with_guessed_format()
-        .ok()?;
-    let decoded = reader.decode().ok()?;
-    Some(dynamic_to_bounded_slint_image(decoded, max_w, max_h))
+    decode_rgba_file_bounded(path, max_w, max_h).map(DecodedRgba::into_slint_image)
 }
 
 /// Decodes raw image bytes (e.g. DPAPI-decrypted PNG blobs) with bounded preview dimensions.
 pub fn decode_image_bytes_bounded(bytes: &[u8], max_w: u32, max_h: u32) -> Option<Image> {
-    let reader = image::ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?;
-    let decoded = reader.decode().ok()?;
-    Some(dynamic_to_bounded_slint_image(decoded, max_w, max_h))
+    decode_rgba_bytes_bounded(bytes, max_w, max_h).map(DecodedRgba::into_slint_image)
+}
+
+pub fn parse_hex_color(hex: &str) -> Color {
+    let h = hex.trim().trim_start_matches('#');
+    if h.len() == 6 {
+        if let (Ok(r), Ok(g), Ok(b)) = (
+            u8::from_str_radix(&h[0..2], 16),
+            u8::from_str_radix(&h[2..4], 16),
+            u8::from_str_radix(&h[4..6], 16),
+        ) {
+            return Color::from_rgb_u8(r, g, b);
+        }
+    }
+    Color::from_rgb_u8(0x38, 0xbd, 0xf8)
 }
 
 pub fn now_epoch_ms() -> i64 {
@@ -120,21 +174,8 @@ pub fn format_bytes_clean(bytes: u64) -> String {
     }
 }
 
-pub fn format_relative_time(ts_ms: i64, now_ms: i64) -> String {
-    let delta_s = ((now_ms - ts_ms).max(0)) / 1000;
-    if delta_s < 10 {
-        "Just now".to_string()
-    } else if delta_s < 60 {
-        format!("{delta_s}s ago")
-    } else if delta_s < 3600 {
-        format!("{}m ago", delta_s / 60)
-    } else if delta_s < 86_400 {
-        format!("{}h ago", delta_s / 3600)
-    } else if delta_s < 172_800 {
-        "Yesterday".to_string()
-    } else {
-        format!("{}d ago", delta_s / 86_400)
-    }
+pub fn format_relative_time(lang: &str, ts_ms: i64, now_ms: i64) -> String {
+    i18n::format_relative_time(lang, ts_ms, now_ms)
 }
 
 pub fn friendly_source_app(raw: &str) -> String {
@@ -155,23 +196,6 @@ pub fn friendly_source_app(raw: &str) -> String {
         "windowsterminal.exe" => "Terminal".to_string(),
         "notepad.exe" => "Notepad".to_string(),
         _ => base.to_string(),
-    }
-}
-
-pub fn friendly_app_chip_label(raw: &str) -> String {
-    let trimmed = raw.trim();
-    let stem = trimmed
-        .strip_suffix(".exe")
-        .or_else(|| trimmed.strip_suffix(".EXE"))
-        .unwrap_or(trimmed);
-    match stem.to_ascii_lowercase().as_str() {
-        "bitwarden" => "Bitwarden".to_string(),
-        "1password" => "1Password".to_string(),
-        "keepass" => "KeePass".to_string(),
-        "keepassxc" => "KeePassXC".to_string(),
-        "protonpass" => "Proton Pass".to_string(),
-        "windowssecurity" => "Windows Security".to_string(),
-        _ => stem.to_string(),
     }
 }
 
@@ -212,6 +236,11 @@ mod tests {
         let mut raw_png = Cursor::new(Vec::new());
         img.write_to(&mut raw_png, image::ImageFormat::Png).unwrap();
         std::fs::write(&blob_path, raw_png.get_ref()).unwrap();
+
+        let thumb = decode_rgba_file_bounded(&blob_path, THUMB_MAX_W, THUMB_MAX_H)
+            .expect("must decode and prescale card thumbnail");
+        assert!(thumb.width <= THUMB_MAX_W);
+        assert!(thumb.height <= THUMB_MAX_H);
 
         let decoded = decode_image_file_bounded(&blob_path, 960, 640)
             .expect("must decode PNG stored with .bin extension via magic bytes");

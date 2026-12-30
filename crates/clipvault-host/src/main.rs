@@ -4,6 +4,7 @@
 //! global hotkey handler, and local Named Pipe IPC server. Links ZERO GUI framework dependencies.
 
 use clipvault_core::clipboard_win32::{capture_from_system_clipboard, CaptureTracker};
+use clipvault_core::i18n;
 use clipvault_core::model::{CaptureOutcome, PrivacyConfig};
 use clipvault_core::ole::capture_ole_virtual_files_isolated;
 use clipvault_core::restore::{restore_item_to_clipboard, send_paste_shortcut_to_window};
@@ -44,11 +45,13 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
     DestroyMenu, DestroyWindow, DispatchMessageW, GetClassNameW, GetCursorPos, GetForegroundWindow,
-    GetMessageW, GetWindowThreadProcessId, KillTimer, LoadIconW, PostMessageW, PostQuitMessage,
-    RegisterClassW, SendMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage,
-    IDI_APPLICATION, MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WM_APP, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_DESTROY, WM_HOTKEY,
-    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    GetMessageW, GetSystemMetrics, GetWindowThreadProcessId, KillTimer, LoadIconW, LoadImageW,
+    PostMessageW, PostQuitMessage, RegisterClassW, SendMessageW, SetForegroundWindow, SetTimer,
+    TrackPopupMenu, TranslateMessage, HICON, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTSIZE,
+    LR_LOADFROMFILE, LR_SHARED, MF_SEPARATOR, MF_STRING, MSG, SM_CXSMICON, SM_CYSMICON,
+    TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WM_APP,
+    WM_CLIPBOARDUPDATE, WM_CLOSE, WM_DESTROY, WM_HOTKEY, WM_LBUTTONDBLCLK, WM_LBUTTONUP,
+    WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 const WM_TRAYICON: u32 = WM_APP + 1;
@@ -181,6 +184,7 @@ struct HostContext {
     ui_extra_args: Vec<String>,
     no_tray: bool,
     no_hotkey: bool,
+    test_allow_os_excluded: bool,
     hwnd: AtomicUsize,
     last_external_hwnd: AtomicUsize,
     privacy: Mutex<PrivacyConfig>,
@@ -191,6 +195,7 @@ struct HostContext {
     sidebar_expanded: AtomicBool,
     inspector_visible: AtomicBool,
     grid_mode: AtomicBool,
+    language: Mutex<String>,
     shortcut_spec: Mutex<String>,
     shortcut_conflict: Mutex<Option<String>>,
     tracker: Mutex<CaptureTracker>,
@@ -220,6 +225,7 @@ struct CliOptions {
     no_tray: bool,
     no_hotkey: bool,
     accept_privacy_for_bench: bool,
+    test_allow_os_excluded: bool,
     open_on_start: bool,
     bench_scroll_pages: Option<usize>,
 }
@@ -239,6 +245,7 @@ fn parse_cli() -> CliOptions {
         no_tray: false,
         no_hotkey: false,
         accept_privacy_for_bench: false,
+        test_allow_os_excluded: false,
         open_on_start: false,
         bench_scroll_pages: None,
     };
@@ -264,6 +271,7 @@ fn parse_cli() -> CliOptions {
             "--no-tray" => opts.no_tray = true,
             "--no-hotkey" => opts.no_hotkey = true,
             "--accept-privacy-for-bench" => opts.accept_privacy_for_bench = true,
+            "--test-allow-os-excluded" => opts.test_allow_os_excluded = true,
             "--open-on-start" => opts.open_on_start = true,
             "--bench-scroll-pages" => {
                 if let Some(v) = args.next() {
@@ -482,17 +490,18 @@ unsafe fn show_tray_context_menu(hwnd: HWND, ctx: &HostContext) {
     };
     let spec = ctx.shortcut_spec.lock().unwrap().clone();
     let paused = ctx.privacy.lock().unwrap().paused;
+    let lang = ctx.language.lock().unwrap().clone();
 
-    let quick_paste_label = to_wide(&format!("Quick Paste ({spec})"));
-    let library_label = to_wide("Open Library");
+    let quick_paste_label = to_wide(&i18n::tray_quick_paste(&lang, &spec));
+    let library_label = to_wide(i18n::tray_open_library(&lang));
     let pause_label = to_wide(if paused {
-        "Resume Monitoring"
+        i18n::tray_resume_monitoring(&lang)
     } else {
-        "Pause Monitoring"
+        i18n::tray_pause_monitoring(&lang)
     });
-    let settings_label = to_wide("Settings");
-    let clear_label = to_wide("Clear Unpinned History");
-    let quit_label = to_wide("Quit");
+    let settings_label = to_wide(i18n::tray_settings(&lang));
+    let clear_label = to_wide(i18n::tray_clear_unpinned(&lang));
+    let quit_label = to_wide(i18n::tray_quit(&lang));
 
     let _ = AppendMenuW(
         menu,
@@ -654,10 +663,52 @@ unsafe extern "system" fn host_wnd_proc(
     }
 }
 
-fn add_system_tray_icon(hwnd: HWND, shortcut_spec: &str) {
-    // SAFETY: Standard Win32 Shell_NotifyIconW NIM_ADD registration.
+fn load_tray_icon() -> HICON {
+    // SAFETY: Loads ClipVault embedded Win32 icon resource ID 1 at small tray DPI size,
+    // falling back to adjacent `clipvault.ico` and finally `IDI_APPLICATION`.
     unsafe {
-        let icon = LoadIconW(None, IDI_APPLICATION).unwrap_or_default();
+        let cx = GetSystemMetrics(SM_CXSMICON).max(16);
+        let cy = GetSystemMetrics(SM_CYSMICON).max(16);
+        if let Ok(hmod) = GetModuleHandleW(None) {
+            if let Ok(handle) = LoadImageW(
+                Some(hmod.into()),
+                PCWSTR(std::ptr::without_provenance(1)),
+                IMAGE_ICON,
+                cx,
+                cy,
+                LR_SHARED,
+            ) {
+                if !handle.is_invalid() && !handle.0.is_null() {
+                    return HICON(handle.0);
+                }
+            }
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            let ico_path = exe.with_file_name("clipvault.ico");
+            if ico_path.exists() {
+                let wide = to_wide(&ico_path.to_string_lossy());
+                if let Ok(handle) = LoadImageW(
+                    None,
+                    PCWSTR(wide.as_ptr()),
+                    IMAGE_ICON,
+                    cx,
+                    cy,
+                    LR_LOADFROMFILE | LR_DEFAULTSIZE,
+                ) {
+                    if !handle.is_invalid() && !handle.0.is_null() {
+                        return HICON(handle.0);
+                    }
+                }
+            }
+        }
+        LoadIconW(None, IDI_APPLICATION).unwrap_or_default()
+    }
+}
+
+fn add_system_tray_icon(hwnd: HWND, shortcut_spec: &str) {
+    // SAFETY: Standard Win32 Shell_NotifyIconW NIM_ADD registration with ClipVault clipboard icon.
+    unsafe {
+        let icon = load_tray_icon();
         let mut nid = NOTIFYICONDATAW {
             cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: hwnd,
@@ -691,7 +742,10 @@ fn run_capture_worker(ctx: Arc<HostContext>) {
             seen_tick = *guard;
         }
 
-        let policy = ctx.privacy.lock().unwrap().clone();
+        let mut policy = ctx.privacy.lock().unwrap().clone();
+        if ctx.test_allow_os_excluded {
+            policy.respect_os_exclude_signals = false;
+        }
         let outcome = {
             let mut tracker = ctx.tracker.lock().unwrap();
             let hwnd_opt = {
@@ -764,6 +818,7 @@ fn handle_ipc_request(ctx: &HostContext, req: IpcRequest) -> (IpcResponse, bool)
                 sidebar_expanded: ctx.sidebar_expanded.load(Ordering::Relaxed),
                 inspector_visible: ctx.inspector_visible.load(Ordering::Relaxed),
                 grid_mode: ctx.grid_mode.load(Ordering::Relaxed),
+                language: ctx.language.lock().unwrap().clone(),
                 last_clipboard_seq: ctx.last_seq.load(Ordering::Relaxed),
                 total_items,
                 collections,
@@ -877,6 +932,21 @@ fn handle_ipc_request(ctx: &HostContext, req: IpcRequest) -> (IpcResponse, bool)
             Err(e) => (IpcResponse::Error(e), false),
         },
 
+        IpcRequest::RenameCollection {
+            collection_id,
+            name,
+        } => match ctx.storage.rename_collection(collection_id, &name) {
+            Ok(()) => (IpcResponse::Ok, false),
+            Err(e) => (IpcResponse::Error(e), false),
+        },
+
+        IpcRequest::DeleteCollection { collection_id } => {
+            match ctx.storage.delete_collection(collection_id) {
+                Ok(()) => (IpcResponse::Ok, false),
+                Err(e) => (IpcResponse::Error(e), false),
+            }
+        }
+
         IpcRequest::AssignCollection {
             item_id,
             collection_id,
@@ -921,6 +991,13 @@ fn handle_ipc_request(ctx: &HostContext, req: IpcRequest) -> (IpcResponse, bool)
             let _ = ctx
                 .storage
                 .save_setting("dark_theme", if dark_theme { "true" } else { "false" });
+            (IpcResponse::Ok, false)
+        }
+
+        IpcRequest::UpdateLanguage { language } => {
+            let norm = i18n::normalize_language(&language).to_string();
+            *ctx.language.lock().unwrap() = norm.clone();
+            let _ = ctx.storage.save_setting("language", &norm);
             (IpcResponse::Ok, false)
         }
 
@@ -1088,6 +1165,7 @@ fn handle_ipc_request(ctx: &HostContext, req: IpcRequest) -> (IpcResponse, bool)
         IpcRequest::PollUiState => {
             let switch_mode = ctx.pending_mode_switch.lock().unwrap().take();
             let paused = ctx.privacy.lock().unwrap().paused;
+            let language = ctx.language.lock().unwrap().clone();
             (
                 IpcResponse::UiPollState {
                     should_close: ctx.ui_should_close.load(Ordering::SeqCst),
@@ -1095,6 +1173,7 @@ fn handle_ipc_request(ctx: &HostContext, req: IpcRequest) -> (IpcResponse, bool)
                     last_clipboard_seq: ctx.last_seq.load(Ordering::Relaxed),
                     paused,
                     dark_theme: ctx.dark_theme.load(Ordering::Relaxed),
+                    language,
                 },
                 false,
             )
@@ -1193,6 +1272,12 @@ fn main() {
     let sidebar_expanded = load_bool_setting(&storage, "sidebar_expanded", true);
     let inspector_visible = load_bool_setting(&storage, "inspector_visible", true);
     let grid_mode = load_bool_setting(&storage, "grid_mode", true);
+    let language = storage
+        .load_setting("language")
+        .ok()
+        .flatten()
+        .map(|l| i18n::normalize_language(&l).to_string())
+        .unwrap_or_else(|| "en".to_string());
     let shortcut_spec = storage
         .load_setting("shortcut_spec")
         .ok()
@@ -1219,6 +1304,7 @@ fn main() {
         ui_extra_args,
         no_tray: opts.no_tray,
         no_hotkey: opts.no_hotkey,
+        test_allow_os_excluded: opts.test_allow_os_excluded,
         hwnd: AtomicUsize::new(0),
         last_external_hwnd: AtomicUsize::new(0),
         privacy: Mutex::new(privacy),
@@ -1229,6 +1315,7 @@ fn main() {
         sidebar_expanded: AtomicBool::new(sidebar_expanded),
         inspector_visible: AtomicBool::new(inspector_visible),
         grid_mode: AtomicBool::new(grid_mode),
+        language: Mutex::new(language),
         shortcut_spec: Mutex::new(shortcut_spec.clone()),
         shortcut_conflict: Mutex::new(None),
         tracker: Mutex::new(initial_tracker),

@@ -1,9 +1,11 @@
 //! Automated Slint Software Renderer Verification & Screenshot Capture:
 //! Verifies complex Unicode, Tamil (`தமிழ்`), Hindi/Devanagari (`हिन्दी`), font fallback,
-//! Dark/Light themes, High-DPI (`1.0x` vs `2.0x`), Quick-Paste Widget, Full Library (condensed + expanded),
-//! Image Inspector preview, and Zero-Caption Settings page.
+//! Dark/Light themes, High-DPI (`1.0x` vs `2.0x`), Quick-Paste Widget, Full Library (responsive 2/3/4-col grid),
+//! Collections folder strip, Image Inspector preview, Zero-Caption Settings (standard + 1920x1080 maximized), and About page.
 
-use clipvault_ui::{MainWindow, UiExcludedApp, UiGridRow, UiHistoryItem, UiMetaRow, WidgetWindow};
+use clipvault_ui::{
+    parse_hex_color, MainWindow, UiCollectionItem, UiHistoryItem, UiMetaRow, WidgetWindow,
+};
 use image::{ImageBuffer, Rgba};
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, Rgb565Pixel,
@@ -33,7 +35,6 @@ fn make_gradient_sample_image(w: u32, h: u32, accent_r: u8, accent_g: u8, accent
             let i = ((y * w + x) * 4) as usize;
             let fx = x as f32 / w as f32;
             let fy = y as f32 / h as f32;
-            // Clean simulated Windows 11 Bloom-style abstract wave card
             let wave = ((fx * std::f32::consts::TAU + fy * 2.5).sin() * 0.5 + 0.5) * 0.55;
             let r = (24.0 + (accent_r as f32) * (0.45 + wave)).min(255.0) as u8;
             let g = (42.0 + (accent_g as f32) * (0.45 + wave * 0.85)).min(255.0) as u8;
@@ -75,7 +76,7 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             title: SharedString::from("Screenshot"),
             line2: SharedString::from("1920×1080 · 420 KB"),
             time_label: SharedString::from("45s ago"),
-            card_footer_title: SharedString::from("Screenshot · 10:32 AM · Snipping Tool"),
+            card_footer_title: SharedString::from("Screenshot · 45s ago · Snipping Tool"),
             card_footer_sub: SharedString::default(),
             preview_body: SharedString::default(),
             file_badge_1: SharedString::default(),
@@ -83,6 +84,7 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             file_badge_3: SharedString::default(),
             file_badge_4: SharedString::default(),
             file_count_label: SharedString::default(),
+            collection_id: 1,
             is_pinned: true,
             is_sensitive: false,
             has_rich_text: false,
@@ -96,13 +98,14 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             line2: SharedString::from("12.4 MB · Video file"),
             time_label: SharedString::from("1m ago"),
             card_footer_title: SharedString::from("Screen_Recording_01.mp4"),
-            card_footer_sub: SharedString::from("12.4 MB · 10:28 AM"),
+            card_footer_sub: SharedString::from("12.4 MB · 1m ago"),
             preview_body: SharedString::default(),
             file_badge_1: SharedString::default(),
             file_badge_2: SharedString::default(),
             file_badge_3: SharedString::default(),
             file_badge_4: SharedString::default(),
             file_count_label: SharedString::default(),
+            collection_id: -1,
             is_pinned: false,
             is_sensitive: false,
             has_rich_text: false,
@@ -116,13 +119,14 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             line2: SharedString::from("archive.zip, report.pdf, spec.docx · 18.4 MB"),
             time_label: SharedString::from("2m ago"),
             card_footer_title: SharedString::from("Assets_Design_v2"),
-            card_footer_sub: SharedString::from("18.4 MB · 10:15 AM"),
+            card_footer_sub: SharedString::from("18.4 MB · 2m ago"),
             preview_body: SharedString::default(),
             file_badge_1: SharedString::from("ZIP"),
             file_badge_2: SharedString::from("PDF"),
             file_badge_3: SharedString::from("DOCX"),
             file_badge_4: SharedString::from("JPG"),
             file_count_label: SharedString::from("4 files selected"),
+            collection_id: 1,
             is_pinned: false,
             is_sensitive: false,
             has_rich_text: false,
@@ -135,7 +139,7 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             title: SharedString::from("fn main() { let vault = ClipVault::open()?; }"),
             line2: SharedString::from("தமிழ் கிளிப்போர்டு · हिन्दी क्लिपबोर्ड"),
             time_label: SharedString::from("4m ago"),
-            card_footer_title: SharedString::from("VS Code · 09:44 AM"),
+            card_footer_title: SharedString::from("VS Code · 4m ago"),
             card_footer_sub: SharedString::default(),
             preview_body: SharedString::from(
                 "fn main() {\n    let vault = ClipVault::open()?;\n    println!(\"Captured: {}\", clip.title);\n}",
@@ -145,9 +149,10 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             file_badge_3: SharedString::default(),
             file_badge_4: SharedString::default(),
             file_count_label: SharedString::default(),
+            collection_id: 2,
             is_pinned: false,
             is_sensitive: false,
-            has_rich_text: false,
+            has_rich_text: true,
             has_thumb: false,
             thumb: Image::default(),
         },
@@ -157,7 +162,7 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             title: SharedString::from("Image"),
             line2: SharedString::from("1280×720 · 310 KB"),
             time_label: SharedString::from("9m ago"),
-            card_footer_title: SharedString::from("Image · 09:30 AM"),
+            card_footer_title: SharedString::from("Image · 9m ago"),
             card_footer_sub: SharedString::default(),
             preview_body: SharedString::default(),
             file_badge_1: SharedString::default(),
@@ -165,6 +170,7 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             file_badge_3: SharedString::default(),
             file_badge_4: SharedString::default(),
             file_count_label: SharedString::default(),
+            collection_id: -1,
             is_pinned: false,
             is_sensitive: false,
             has_rich_text: false,
@@ -178,7 +184,7 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             line2: SharedString::from("fluent2.microsoft.design"),
             time_label: SharedString::from("12m ago"),
             card_footer_title: SharedString::from("Microsoft Fluent Design System"),
-            card_footer_sub: SharedString::from("fluent2.microsoft.design · 09:12 AM"),
+            card_footer_sub: SharedString::from("fluent2.microsoft.design · 12m ago"),
             preview_body: SharedString::from(
                 "https://fluent2.microsoft.design/components/windows",
             ),
@@ -187,9 +193,10 @@ fn build_sample_items(shot_img: &Image, vid_img: &Image, photo_img: &Image) -> V
             file_badge_3: SharedString::default(),
             file_badge_4: SharedString::default(),
             file_count_label: SharedString::default(),
+            collection_id: -1,
             is_pinned: false,
             is_sensitive: false,
-            has_rich_text: false,
+            has_rich_text: true,
             has_thumb: false,
             thumb: Image::default(),
         },
@@ -204,21 +211,35 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
     }))
     .expect("set headless software platform");
 
-    let shot_img = make_gradient_sample_image(320, 200, 38, 152, 240);
-    let vid_img = make_gradient_sample_image(320, 200, 62, 118, 180);
-    let photo_img = make_gradient_sample_image(320, 200, 224, 116, 72);
+    let shot_img = make_gradient_sample_image(280, 180, 38, 152, 240);
+    let vid_img = make_gradient_sample_image(280, 180, 62, 118, 180);
+    let photo_img = make_gradient_sample_image(280, 180, 224, 116, 72);
     let sample_items = build_sample_items(&shot_img, &vid_img, &photo_img);
+    let sample_cols = vec![
+        UiCollectionItem {
+            id: 1,
+            name: SharedString::from("Design"),
+            color: parse_hex_color("#38bdf8"),
+            count: 2,
+        },
+        UiCollectionItem {
+            id: 2,
+            name: SharedString::from("Snippets"),
+            color: parse_hex_color("#34d399"),
+            count: 1,
+        },
+    ];
 
     let write_shots = std::env::var("CLIPVAULT_WRITE_SCREENSHOTS").as_deref() == Ok("1");
     let shots_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/screenshots");
 
-    // -------------------------------------------------------------------------
-    // 1. Render Compact Quick-Paste Widget (`WidgetWindow`, 380x520)
-    // -------------------------------------------------------------------------
+    // 1. Compact Quick-Paste Widget (`WidgetWindow`, 380x520)
     {
         let widget = WidgetWindow::new().expect("create WidgetWindow");
+        let _ = slint::select_bundled_translation("en");
         widget.set_shortcut_label(SharedString::from("Alt + V"));
         widget.set_selected_item_id(1);
+        widget.set_collections(ModelRc::from(Rc::new(VecModel::from(sample_cols.clone()))));
         widget.set_items(ModelRc::from(Rc::new(VecModel::from(sample_items.clone()))));
         widget.show().unwrap();
 
@@ -238,96 +259,96 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
         widget.hide().unwrap();
     }
 
-    // -------------------------------------------------------------------------
-    // 2. Render Full Library & Zero-Caption Settings (`MainWindow`, 1120x700)
-    // -------------------------------------------------------------------------
+    // 2. Full Library, Zero-Caption Settings & About (`MainWindow`, 1180x740 + 1920x1080 maximized)
     let ui = MainWindow::new().expect("create MainWindow");
-    let grid_rows = vec![
-        UiGridRow {
-            c0: sample_items[0].clone(),
-            has_c1: true,
-            c1: sample_items[1].clone(),
-            has_c2: true,
-            c2: sample_items[2].clone(),
-        },
-        UiGridRow {
-            c0: sample_items[3].clone(),
-            has_c1: true,
-            c1: sample_items[4].clone(),
-            has_c2: true,
-            c2: sample_items[5].clone(),
-        },
-    ];
+    let _ = slint::select_bundled_translation("en");
     ui.set_section_heading(SharedString::from("Today"));
     ui.set_item_count_label(SharedString::from("6 items"));
     ui.set_selected_item_id(1);
+    ui.set_collections(ModelRc::from(Rc::new(VecModel::from(sample_cols))));
     ui.set_history_items(ModelRc::from(Rc::new(VecModel::from(sample_items))));
-    ui.set_grid_rows(ModelRc::from(Rc::new(VecModel::from(grid_rows))));
     ui.set_has_selection(true);
     ui.set_detail_kind(SharedString::from("screenshot"));
-    ui.set_detail_title(SharedString::from("Screenshot - 1920 × 1080"));
-    ui.set_detail_subtitle(SharedString::from("Today, 10:32 AM · Snipping Tool"));
-    ui.set_detail_summary_line(SharedString::from(
-        "Size: 420 KB · PNG Format · Source: SnippingTool.exe",
-    ));
+    ui.set_detail_title(SharedString::from("Screenshot"));
+    ui.set_detail_subtitle(SharedString::from("Snipping Tool · 45s ago"));
     ui.set_detail_has_image(true);
     ui.set_detail_image(shot_img);
     ui.set_detail_meta_rows(ModelRc::from(Rc::new(VecModel::from(vec![
         UiMetaRow {
-            label: SharedString::from("Dimensions:"),
-            value: SharedString::from("1920 × 1080 px"),
-        },
-        UiMetaRow {
-            label: SharedString::from("Format:"),
-            value: SharedString::from("Portable Network Graphics"),
-        },
-        UiMetaRow {
-            label: SharedString::from("Size:"),
+            label: SharedString::from("Size"),
             value: SharedString::from("420 KB"),
         },
         UiMetaRow {
-            label: SharedString::from("Source:"),
-            value: SharedString::from("SnippingTool.exe"),
+            label: SharedString::from("Dimensions"),
+            value: SharedString::from("1920 × 1080 px"),
         },
         UiMetaRow {
-            label: SharedString::from("Times copied:"),
-            value: SharedString::from("1"),
+            label: SharedString::from("Source"),
+            value: SharedString::from("Snipping Tool"),
         },
-    ]))));
-    ui.set_excluded_apps(ModelRc::from(Rc::new(VecModel::from(vec![
-        UiExcludedApp {
-            raw_name: SharedString::from("Bitwarden"),
-            display_name: SharedString::from("Bitwarden"),
-        },
-        UiExcludedApp {
-            raw_name: SharedString::from("1Password"),
-            display_name: SharedString::from("1Password"),
-        },
-        UiExcludedApp {
-            raw_name: SharedString::from("KeePass"),
-            display_name: SharedString::from("KeePass"),
+        UiMetaRow {
+            label: SharedString::from("Copied"),
+            value: SharedString::from("45s ago"),
         },
     ]))));
 
     ui.show().unwrap();
     soft_win.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
-    soft_win.set_size(LogicalSize::new(1120.0, 700.0));
+    soft_win.set_size(LogicalSize::new(1180.0, 740.0));
     ui.window().request_redraw();
 
-    let mut fb_lib = vec![PremultipliedRgbaColor::default(); 1120 * 700];
+    let mut fb_lib = vec![PremultipliedRgbaColor::default(); 1180 * 740];
     assert!(soft_win.draw_if_needed(|r| {
-        r.render(&mut fb_lib, 1120);
+        r.render(&mut fb_lib, 1180);
     }));
     if write_shots {
-        save_premultiplied_rgba_png(&fb_lib, 1120, 700, &shots_dir.join("library.png"));
+        save_premultiplied_rgba_png(&fb_lib, 1180, 740, &shots_dir.join("library.png"));
     }
 
-    // Settings view screenshot & verification
+    // Verify maximized 1920x1080 responsive 4-column Library + Settings + About layouts
+    soft_win.set_size(LogicalSize::new(1920.0, 1080.0));
     ui.set_active_view(SharedString::from("settings"));
     ui.window().request_redraw();
-    let mut fb_settings = vec![PremultipliedRgbaColor::default(); 1120 * 700];
+    let mut fb_settings_max = vec![PremultipliedRgbaColor::default(); 1920 * 1080];
     assert!(soft_win.draw_if_needed(|r| {
-        r.render(&mut fb_settings, 1120);
+        r.render(&mut fb_settings_max, 1920);
+    }));
+    if write_shots {
+        save_premultiplied_rgba_png(
+            &fb_settings_max,
+            1920,
+            1080,
+            &std::env::temp_dir().join("audit_settings_1920x1080.png"),
+        );
+    }
+
+    // Maximized 1920x1080 4-column Library + Collections check
+    ui.set_active_view(SharedString::from("library"));
+    ui.set_active_filter_key(SharedString::from("collections"));
+    ui.set_active_collection_id(1);
+    ui.window().request_redraw();
+    let mut fb_lib_max = vec![PremultipliedRgbaColor::default(); 1920 * 1080];
+    assert!(soft_win.draw_if_needed(|r| {
+        r.render(&mut fb_lib_max, 1920);
+    }));
+    if write_shots {
+        save_premultiplied_rgba_png(
+            &fb_lib_max,
+            1920,
+            1080,
+            &std::env::temp_dir().join("audit_collections_1920x1080.png"),
+        );
+    }
+    ui.set_active_filter_key(SharedString::from("all"));
+    ui.set_active_collection_id(-1);
+    ui.set_active_view(SharedString::from("settings"));
+
+    // Standard 1180x740 Settings screenshot
+    soft_win.set_size(LogicalSize::new(1180.0, 740.0));
+    ui.window().request_redraw();
+    let mut fb_settings = vec![PremultipliedRgbaColor::default(); 1180 * 740];
+    assert!(soft_win.draw_if_needed(|r| {
+        r.render(&mut fb_settings, 1180);
     }));
     assert!(
         fb_lib
@@ -337,8 +358,31 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
         "Settings view pixels must differ from Library view"
     );
     if write_shots {
-        save_premultiplied_rgba_png(&fb_settings, 1120, 700, &shots_dir.join("settings.png"));
+        save_premultiplied_rgba_png(&fb_settings, 1180, 740, &shots_dir.join("settings.png"));
     }
+
+    // About page verification
+    ui.set_active_view(SharedString::from("about"));
+    ui.window().request_redraw();
+    let mut fb_about = vec![PremultipliedRgbaColor::default(); 1180 * 740];
+    assert!(soft_win.draw_if_needed(|r| {
+        r.render(&mut fb_about, 1180);
+    }));
+    if write_shots {
+        save_premultiplied_rgba_png(
+            &fb_about,
+            1180,
+            740,
+            &std::env::temp_dir().join("audit_about_1180x740.png"),
+        );
+    }
+    assert!(
+        fb_settings
+            .iter()
+            .zip(fb_about.iter())
+            .any(|(a, b)| a.red != b.red || a.green != b.green || a.blue != b.blue),
+        "About view pixels must differ from Settings view"
+    );
 
     // Back to Library text inspector to verify Tamil (`தமிழ்`) and Hindi (`हिन्दी`) complex shaping
     ui.set_active_view(SharedString::from("library"));
@@ -347,16 +391,16 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
     ui.set_detail_title(SharedString::from(""));
     ui.set_detail_text_body(SharedString::from(""));
     ui.window().request_redraw();
-    let mut fb_empty_body = vec![Rgb565Pixel(0); 1120 * 700];
+    let mut fb_empty_body = vec![Rgb565Pixel(0); 1180 * 740];
     assert!(soft_win.draw_if_needed(|r| {
-        r.render(&mut fb_empty_body, 1120);
+        r.render(&mut fb_empty_body, 1180);
     }));
 
     ui.set_detail_text_body(SharedString::from("வணக்கம் தமிழ் கிளிப்போர்டு"));
     ui.window().request_redraw();
-    let mut fb_tamil = vec![Rgb565Pixel(0); 1120 * 700];
+    let mut fb_tamil = vec![Rgb565Pixel(0); 1180 * 740];
     assert!(soft_win.draw_if_needed(|r| {
-        r.render(&mut fb_tamil, 1120);
+        r.render(&mut fb_tamil, 1180);
     }));
     assert_ne!(
         fb_empty_body, fb_tamil,
@@ -365,9 +409,9 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
 
     ui.set_detail_text_body(SharedString::from("नमस्ते हिन्दी क्लिपबोर्ड"));
     ui.window().request_redraw();
-    let mut fb_hindi = vec![Rgb565Pixel(0); 1120 * 700];
+    let mut fb_hindi = vec![Rgb565Pixel(0); 1180 * 740];
     assert!(soft_win.draw_if_needed(|r| {
-        r.render(&mut fb_hindi, 1120);
+        r.render(&mut fb_hindi, 1180);
     }));
     assert_ne!(
         fb_empty_body, fb_hindi,
@@ -378,22 +422,22 @@ fn software_renderer_shapes_unicode_tamil_hindi_themes_and_high_dpi() {
     // Light theme toggle verification
     ui.set_dark_theme(false);
     ui.window().request_redraw();
-    let mut fb_light = vec![Rgb565Pixel(0); 1120 * 700];
+    let mut fb_light = vec![Rgb565Pixel(0); 1180 * 740];
     assert!(soft_win.draw_if_needed(|r| {
-        r.render(&mut fb_light, 1120);
+        r.render(&mut fb_light, 1180);
     }));
     assert_ne!(
         fb_hindi, fb_light,
         "Light theme render must differ from Dark theme"
     );
 
-    // 2.0x High-DPI verification (2240x1400 physical pixels)
+    // 2.0x High-DPI verification (2360x1480 physical pixels)
     soft_win.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
-    soft_win.set_size(PhysicalSize::new(2240, 1400));
+    soft_win.set_size(PhysicalSize::new(2360, 1480));
     ui.window().request_redraw();
-    let mut fb_hidpi_2x = vec![Rgb565Pixel(0); 2240 * 1400];
+    let mut fb_hidpi_2x = vec![Rgb565Pixel(0); 2360 * 1480];
     assert!(soft_win.draw_if_needed(|r| {
-        r.render(&mut fb_hidpi_2x, 2240);
+        r.render(&mut fb_hidpi_2x, 2360);
     }));
     let distinct_hidpi: std::collections::HashSet<u16> = fb_hidpi_2x.iter().map(|p| p.0).collect();
     assert!(

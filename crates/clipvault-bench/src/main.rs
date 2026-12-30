@@ -404,6 +404,115 @@ fn spawn_daemon_for_bench(
     Ok((child, startup_ms))
 }
 
+fn seed_ab_vault(dir: &Path) -> Result<(), String> {
+    let _ = fs::remove_dir_all(dir);
+    let storage = VaultStorage::open(dir, ConnectionMode::PersistentBounded)?;
+    let policy = PrivacyConfig {
+        monitoring_enabled: true,
+        ..Default::default()
+    };
+    let base_ts = 1_798_500_000_000i64;
+    let col_design = storage.create_collection("Design")?;
+    let col_code = storage.create_collection("Snippets")?;
+
+    for i in 0..120usize {
+        if i % 3 == 0 {
+            let png = make_png_bytes(1280, 720, (i as u32) * 37);
+            let decoded = decode_png_bytes(&png, 25 * 1024 * 1024)?;
+            let clip = CapturedClip {
+                content_hash: format!("ab_img_{i:04}"),
+                category: if i % 6 == 0 {
+                    ContentCategory::Screenshot
+                } else {
+                    ContentCategory::Image
+                },
+                title: format!("Screenshot {i}"),
+                text_preview: String::new(),
+                search_body: format!("screenshot image design_{i}"),
+                source_app: "SnippingTool.exe".into(),
+                source_url: String::new(),
+                clipboard_seq: (i + 10) as u32,
+                total_byte_size: decoded.png_bytes.len() as u64,
+                image_width: decoded.width,
+                image_height: decoded.height,
+                is_sensitive: false,
+                cloud_restricted: false,
+                captured_at_ms: base_ts + (i as i64) * 5_000,
+                representations: vec![CapturedRepresentation {
+                    kind: FormatKind::Png,
+                    format_name: "PNG".into(),
+                    data: decoded.png_bytes,
+                    thumb_png: Some(decoded.thumb_png),
+                }],
+                files: Vec::new(),
+            };
+            let id = storage.ingest_clip(&clip, &policy, false)?;
+            if i < 18 {
+                let _ = storage.assign_collection(id, Some(col_design));
+            }
+        } else if i % 3 == 1 {
+            let text = format!(
+                "fn clip_item_{i}() {{\n    // தமிழ் கிளிப்போர்டு · हिन्दी क्लिपबोर्ड\n    println!(\"ClipVault item {i}\");\n}}"
+            );
+            let clip = CapturedClip {
+                content_hash: format!("ab_txt_{i:04}"),
+                category: ContentCategory::Text,
+                title: format!("fn clip_item_{i}()"),
+                text_preview: text.clone(),
+                search_body: text.clone(),
+                source_app: "Code.exe".into(),
+                source_url: String::new(),
+                clipboard_seq: (i + 10) as u32,
+                total_byte_size: text.len() as u64,
+                image_width: 0,
+                image_height: 0,
+                is_sensitive: false,
+                cloud_restricted: false,
+                captured_at_ms: base_ts + (i as i64) * 5_000,
+                representations: vec![CapturedRepresentation {
+                    kind: FormatKind::UnicodeText,
+                    format_name: "CF_UNICODETEXT".into(),
+                    data: text.into_bytes(),
+                    thumb_png: None,
+                }],
+                files: Vec::new(),
+            };
+            let id = storage.ingest_clip(&clip, &policy, false)?;
+            if i < 18 {
+                let _ = storage.assign_collection(id, Some(col_code));
+            }
+        } else {
+            let url = format!("https://fluent2.microsoft.design/components/item-{i}");
+            let clip = CapturedClip {
+                content_hash: format!("ab_lnk_{i:04}"),
+                category: ContentCategory::Links,
+                title: url.clone(),
+                text_preview: url.clone(),
+                search_body: url.clone(),
+                source_app: "msedge.exe".into(),
+                source_url: url.clone(),
+                clipboard_seq: (i + 10) as u32,
+                total_byte_size: url.len() as u64,
+                image_width: 0,
+                image_height: 0,
+                is_sensitive: false,
+                cloud_restricted: false,
+                captured_at_ms: base_ts + (i as i64) * 5_000,
+                representations: vec![CapturedRepresentation {
+                    kind: FormatKind::UnicodeText,
+                    format_name: "CF_UNICODETEXT".into(),
+                    data: url.into_bytes(),
+                    thumb_png: None,
+                }],
+                files: Vec::new(),
+            };
+            let _ = storage.ingest_clip(&clip, &policy, false)?;
+        }
+    }
+    let _ = storage.optimize_search_index();
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let bin_dir = std::env::current_exe()
@@ -411,6 +520,13 @@ fn main() -> Result<(), String> {
         .parent()
         .unwrap()
         .to_path_buf();
+
+    if let Some(pos) = args.iter().position(|a| a == "--seed-ab") {
+        let dir = args
+            .get(pos + 1)
+            .ok_or_else(|| "Missing path after --seed-ab".to_string())?;
+        return seed_ab_vault(Path::new(dir));
+    }
 
     if let Some(pos) = args.iter().position(|a| a == "--soak-seconds") {
         let secs: u64 = args

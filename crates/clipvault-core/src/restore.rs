@@ -70,6 +70,29 @@ pub fn restore_item_to_clipboard(
     plain_text_only: bool,
     owner_hwnd: Option<HWND>,
 ) -> Result<RestoreReport, String> {
+    restore_item_to_clipboard_internal(storage, item_id, plain_text_only, owner_hwnd, false)
+}
+
+fn attach_test_exclusion_markers() {
+    let rf = registered_formats();
+    if rf.exclude_monitor != 0 {
+        let _ = set_clipboard_hglobal(rf.exclude_monitor, &[1, 0, 0, 0]);
+    }
+    if rf.can_include_history != 0 {
+        let _ = set_clipboard_hglobal(rf.can_include_history, &0u32.to_le_bytes());
+    }
+    if rf.can_upload_cloud != 0 {
+        let _ = set_clipboard_hglobal(rf.can_upload_cloud, &0u32.to_le_bytes());
+    }
+}
+
+fn restore_item_to_clipboard_internal(
+    storage: &VaultStorage,
+    item_id: i64,
+    plain_text_only: bool,
+    owner_hwnd: Option<HWND>,
+    mark_os_excluded: bool,
+) -> Result<RestoreReport, String> {
     let detail = storage.get_item_detail(item_id)?;
     let rf = registered_formats();
     let mut restored_formats = Vec::new();
@@ -126,6 +149,9 @@ pub fn restore_item_to_clipboard(
                 let _ = set_clipboard_hglobal(cf_effect, &1u32.to_le_bytes());
                 restored_formats.push("Preferred DropEffect".into());
             }
+            if mark_os_excluded {
+                attach_test_exclusion_markers();
+            }
 
             let new_clipboard_seq = unsafe { GetClipboardSequenceNumber() };
             Ok(RestoreReport {
@@ -155,6 +181,9 @@ pub fn restore_item_to_clipboard(
             restored_formats.push("PNG".into());
             set_clipboard_hglobal(CF_DIB_ID, &dib_bytes)?;
             restored_formats.push("CF_DIB".into());
+            if mark_os_excluded {
+                attach_test_exclusion_markers();
+            }
 
             let new_clipboard_seq = unsafe { GetClipboardSequenceNumber() };
             Ok(RestoreReport {
@@ -221,6 +250,9 @@ pub fn restore_item_to_clipboard(
             if let Some(rb) = rtf_payload {
                 let _ = set_clipboard_hglobal(rf.rtf_format, &rb);
                 restored_formats.push("Rich Text Format".into());
+            }
+            if mark_os_excluded {
+                attach_test_exclusion_markers();
             }
 
             let new_clipboard_seq = unsafe { GetClipboardSequenceNumber() };
@@ -299,7 +331,8 @@ pub fn send_paste_shortcut_to_window(target_hwnd: HWND) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::clipboard_win32::{
-        capture_from_system_clipboard, CaptureTracker, GLOBAL_CLIPBOARD_TEST_LOCK,
+        capture_from_system_clipboard, CaptureTracker, LiveClipboardPreserveGuard,
+        GLOBAL_CLIPBOARD_TEST_LOCK,
     };
     use crate::model::{
         CaptureOutcome, CapturedClip, CapturedRepresentation, FormatKind, PrivacyConfig,
@@ -312,6 +345,7 @@ mod tests {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let _preserve = LiveClipboardPreserveGuard::snapshot();
         let dir = std::env::temp_dir().join("clipvault_test_restore_snapshot");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -319,6 +353,7 @@ mod tests {
         let vault = VaultStorage::open(&dir.join("vault"), ConnectionMode::OpenOnDemand).unwrap();
         let policy = PrivacyConfig {
             monitoring_enabled: true,
+            respect_os_exclude_signals: false,
             ..Default::default()
         };
 
@@ -361,7 +396,7 @@ mod tests {
         std::fs::remove_file(&f2).unwrap();
         assert!(!f1.exists() && !f2.exists());
 
-        let report = restore_item_to_clipboard(&vault, item_id, false, None)
+        let report = restore_item_to_clipboard_internal(&vault, item_id, false, None, true)
             .expect("restore via managed snapshot");
         assert!(report.used_managed_snapshot);
         assert_eq!(report.missing_files.len(), 2);
@@ -387,6 +422,7 @@ mod tests {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let _preserve = LiveClipboardPreserveGuard::snapshot();
         let dir = std::env::temp_dir().join("clipvault_test_restore_rich");
         let _ = std::fs::remove_dir_all(&dir);
         let vault = VaultStorage::open(&dir, ConnectionMode::OpenOnDemand).unwrap();
@@ -429,11 +465,11 @@ mod tests {
         let id = vault.ingest_clip(&rich_clip, &policy, false).unwrap();
 
         // Plain-text-only restore must omit HTML Format!
-        let rep_plain = restore_item_to_clipboard(&vault, id, true, None).unwrap();
+        let rep_plain = restore_item_to_clipboard_internal(&vault, id, true, None, true).unwrap();
         assert_eq!(rep_plain.restored_formats, vec!["CF_UNICODETEXT"]);
 
         // Full rich restore includes HTML Format!
-        let rep_rich = restore_item_to_clipboard(&vault, id, false, None).unwrap();
+        let rep_rich = restore_item_to_clipboard_internal(&vault, id, false, None, true).unwrap();
         assert!(rep_rich
             .restored_formats
             .contains(&"HTML Format".to_string()));

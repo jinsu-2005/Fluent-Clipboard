@@ -774,6 +774,128 @@ pub fn capture_from_system_clipboard(
     }
 }
 
+/// RAII guard that snapshots safe HGLOBAL formats from the live Windows clipboard before a test
+/// and restores them on drop with OS privacy-exclusion formats attached, ensuring automated tests
+/// never clobber the user's live clipboard or pollute a running `%LOCALAPPDATA%\ClipVault` host.
+pub struct LiveClipboardPreserveGuard {
+    saved_formats: Vec<(u32, Vec<u8>)>,
+}
+
+impl LiveClipboardPreserveGuard {
+    pub fn snapshot() -> Self {
+        let mut saved_formats = Vec::new();
+        if let Ok(_cg) = ClipboardGuard::open_with_backoff(None) {
+            let rf = registered_formats();
+            let mut formats = Vec::new();
+            let mut cur = 0u32;
+            loop {
+                cur = unsafe { EnumClipboardFormats(cur) };
+                if cur == 0 {
+                    break;
+                }
+                formats.push(cur);
+            }
+            for cf in formats {
+                // Only snapshot safe HGLOBAL formats (skip GDI/handle-typed standard formats like CF_BITMAP=2, CF_METAFILEPICT=3, CF_PALETTE=9, CF_ENHMETAFILE=14)
+                let is_safe_hglobal = matches!(cf, 1 | 7 | 8 | 13 | 15 | 16 | 17)
+                    || cf == rf.html_format
+                    || cf == rf.rtf_format
+                    || cf == rf.png;
+                if is_safe_hglobal {
+                    if let Some(bytes) = copy_clipboard_hglobal(cf, 32 * 1024 * 1024) {
+                        saved_formats.push((cf, bytes));
+                    }
+                }
+            }
+        }
+        Self { saved_formats }
+    }
+
+    /// Writes test clipboard formats WITH OS exclusion markers so live Windows Win+V and any user
+    /// ClipVault daemon (`respect_os_exclude_signals = true`) completely ignore the test payload.
+    pub fn write_excluded_test_formats(&self, entries: &[(u32, &[u8])]) {
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
+        use windows::Win32::System::Memory::{GlobalAlloc, GMEM_MOVEABLE};
+
+        unsafe fn put(cf: u32, data: &[u8]) {
+            let alloc_len = data.len().max(1);
+            if let Ok(hmem) = GlobalAlloc(GMEM_MOVEABLE, alloc_len) {
+                let ptr = GlobalLock(hmem);
+                if !ptr.is_null() {
+                    if !data.is_empty() {
+                        std::ptr::copy_nonoverlapping(data.as_ptr(), ptr.cast::<u8>(), data.len());
+                    } else {
+                        *ptr.cast::<u8>() = 0;
+                    }
+                    let _ = GlobalUnlock(hmem);
+                    let _ = SetClipboardData(cf, Some(HANDLE(hmem.0)));
+                }
+            }
+        }
+
+        let rf = registered_formats();
+        if let Ok(_cg) = ClipboardGuard::open_with_backoff(None) {
+            unsafe {
+                let _ = EmptyClipboard();
+                for (cf, data) in entries {
+                    put(*cf, data);
+                }
+                if rf.exclude_monitor != 0 {
+                    put(rf.exclude_monitor, &[1, 0, 0, 0]);
+                }
+                if rf.can_include_history != 0 {
+                    put(rf.can_include_history, &0u32.to_le_bytes());
+                }
+                if rf.can_upload_cloud != 0 {
+                    put(rf.can_upload_cloud, &0u32.to_le_bytes());
+                }
+            }
+        }
+    }
+}
+
+impl Drop for LiveClipboardPreserveGuard {
+    fn drop(&mut self) {
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
+        use windows::Win32::System::Memory::{GlobalAlloc, GMEM_MOVEABLE};
+
+        unsafe fn put(cf: u32, data: &[u8]) {
+            let alloc_len = data.len().max(1);
+            if let Ok(hmem) = GlobalAlloc(GMEM_MOVEABLE, alloc_len) {
+                let ptr = GlobalLock(hmem);
+                if !ptr.is_null() {
+                    if !data.is_empty() {
+                        std::ptr::copy_nonoverlapping(data.as_ptr(), ptr.cast::<u8>(), data.len());
+                    } else {
+                        *ptr.cast::<u8>() = 0;
+                    }
+                    let _ = GlobalUnlock(hmem);
+                    let _ = SetClipboardData(cf, Some(HANDLE(hmem.0)));
+                }
+            }
+        }
+
+        let rf = registered_formats();
+        if let Ok(_cg) = ClipboardGuard::open_with_backoff(None) {
+            unsafe {
+                let _ = EmptyClipboard();
+                for (cf, bytes) in &self.saved_formats {
+                    put(*cf, bytes);
+                }
+                // Tag restored clipboard excluded so live monitors don't record a duplicate entry on restore
+                if rf.exclude_monitor != 0 {
+                    put(rf.exclude_monitor, &[1, 0, 0, 0]);
+                }
+                if rf.can_include_history != 0 {
+                    put(rf.can_include_history, &0u32.to_le_bytes());
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) static GLOBAL_CLIPBOARD_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -802,6 +924,7 @@ mod tests {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let _preserve = LiveClipboardPreserveGuard::snapshot();
         let mut tracker = CaptureTracker::default();
         let mut policy = PrivacyConfig::default();
 
@@ -854,9 +977,11 @@ mod tests {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let preserve = LiveClipboardPreserveGuard::snapshot();
         let mut tracker = CaptureTracker::default();
         let policy = PrivacyConfig {
             monitoring_enabled: true,
+            respect_os_exclude_signals: false, // Test clip is OS-excluded so live user ClipVault ignores it
             ..Default::default()
         };
 
@@ -873,14 +998,11 @@ mod tests {
         );
         let rtf_bytes = br"{\rtf1\ansi\b ClipVault Rich Logical Item\b0}";
 
-        unsafe {
-            let _cg = ClipboardGuard::open_with_backoff(None).unwrap();
-            let _ = EmptyClipboard();
-            put_hglobal_bytes(CF_UNICODETEXT_ID, &wide);
-            put_hglobal_bytes(rf.html_format, &html_bytes);
-            put_hglobal_bytes(rf.rtf_format, rtf_bytes);
-            put_hglobal_bytes(rf.can_upload_cloud, &0u32.to_le_bytes());
-        }
+        preserve.write_excluded_test_formats(&[
+            (CF_UNICODETEXT_ID, &wide),
+            (rf.html_format, &html_bytes),
+            (rf.rtf_format, rtf_bytes),
+        ]);
 
         let outcome = capture_from_system_clipboard(None, &mut tracker, &policy);
         let clip = match outcome {
@@ -918,9 +1040,11 @@ mod tests {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let preserve = LiveClipboardPreserveGuard::snapshot();
         let mut tracker = CaptureTracker::default();
         let policy = PrivacyConfig {
             monitoring_enabled: true,
+            respect_os_exclude_signals: false,
             ..Default::default()
         };
 
@@ -931,11 +1055,7 @@ mod tests {
         std::fs::write(&vid, b"0000ftypisom").unwrap();
         let hdrop = build_cf_hdrop(std::slice::from_ref(&vid));
 
-        unsafe {
-            let _cg = ClipboardGuard::open_with_backoff(None).unwrap();
-            let _ = EmptyClipboard();
-            put_hglobal_bytes(CF_HDROP_ID, &hdrop);
-        }
+        preserve.write_excluded_test_formats(&[(CF_HDROP_ID, &hdrop)]);
 
         let outcome = capture_from_system_clipboard(None, &mut tracker, &policy);
         let clip = match outcome {
@@ -955,9 +1075,11 @@ mod tests {
         let _guard = GLOBAL_CLIPBOARD_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let preserve = LiveClipboardPreserveGuard::snapshot();
         let mut tracker = CaptureTracker::default();
         let policy = PrivacyConfig {
             monitoring_enabled: true,
+            respect_os_exclude_signals: false,
             ..Default::default()
         };
 
@@ -974,11 +1096,7 @@ mod tests {
             dib.extend_from_slice(&[0x22, 0x99, 0xEE, 0xFF]);
         }
 
-        unsafe {
-            let _cg = ClipboardGuard::open_with_backoff(None).unwrap();
-            let _ = EmptyClipboard();
-            put_hglobal_bytes(CF_DIB_ID, &dib);
-        }
+        preserve.write_excluded_test_formats(&[(CF_DIB_ID, &dib)]);
 
         let outcome = capture_from_system_clipboard(None, &mut tracker, &policy);
         let clip = match outcome {

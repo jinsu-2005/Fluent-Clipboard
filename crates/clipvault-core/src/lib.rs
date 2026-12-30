@@ -2,6 +2,7 @@
 
 pub mod blob_store;
 pub mod clipboard_win32;
+pub mod i18n;
 pub mod model;
 pub mod ole;
 pub mod parsers;

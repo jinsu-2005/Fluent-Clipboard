@@ -36,6 +36,7 @@ pub enum ConnectionMode {
 pub struct CollectionRecord {
     pub id: i64,
     pub name: String,
+    pub color: String,
     pub item_count: i64,
 }
 
@@ -366,6 +367,28 @@ fn verify_and_migrate(conn: &Connection) -> Result<(), String> {
             COMMIT;",
         )
         .map_err(|e| format!("Migration v3 failed: {e}"))?;
+    }
+
+    if current_ver < 4 {
+        let has_color: bool = conn
+            .prepare("PRAGMA table_info(collections)")
+            .and_then(|mut s| {
+                let rows = s.query_map([], |r| r.get::<_, String>(1))?;
+                let cols: Vec<String> = rows.flatten().collect();
+                Ok(cols.iter().any(|c| c == "color"))
+            })
+            .unwrap_or(false);
+        if !has_color {
+            conn.execute_batch(
+                "ALTER TABLE collections ADD COLUMN color TEXT NOT NULL DEFAULT '#38bdf8';",
+            )
+            .map_err(|e| format!("Migration v4 alter failed: {e}"))?;
+        }
+        conn.execute(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (4, strftime('%s','now') * 1000)",
+            [],
+        )
+        .map_err(|e| format!("Migration v4 record failed: {e}"))?;
     }
 
     Ok(())
@@ -1366,15 +1389,22 @@ impl VaultStorage {
     }
 
     pub fn create_collection(&self, name: &str) -> Result<i64, String> {
+        const COLLECTION_PALETTE: &[&str] = &[
+            "#38bdf8", "#34d399", "#a78bfa", "#fbbf24", "#fb7185", "#2dd4bf", "#60a5fa", "#f97316",
+        ];
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err("Collection name cannot be empty".into());
         }
         self.with_conn(|conn| {
+            let count: i64 = conn
+                .query_row("SELECT COUNT(*) FROM collections", [], |r| r.get(0))
+                .unwrap_or(0);
+            let color = COLLECTION_PALETTE[(count.max(0) as usize) % COLLECTION_PALETTE.len()];
             conn.execute(
-                "INSERT INTO collections(name, created_at) VALUES (?1, ?2)
+                "INSERT INTO collections(name, color, created_at) VALUES (?1, ?2, ?3)
                  ON CONFLICT(name) DO NOTHING",
-                params![trimmed, now_epoch_ms()],
+                params![trimmed, color, now_epoch_ms()],
             )
             .map_err(|e| e.to_string())?;
             conn.query_row(
@@ -1386,14 +1416,45 @@ impl VaultStorage {
         })
     }
 
+    pub fn rename_collection(&self, collection_id: i64, new_name: &str) -> Result<(), String> {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() {
+            return Err("Collection name cannot be empty".into());
+        }
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE collections SET name = ?1 WHERE id = ?2",
+                params![trimmed, collection_id],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_collection(&self, collection_id: i64) -> Result<(), String> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE items SET collection_id = NULL WHERE collection_id = ?1",
+                params![collection_id],
+            )
+            .map_err(|e| e.to_string())?;
+            conn.execute(
+                "DELETE FROM collections WHERE id = ?1",
+                params![collection_id],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+    }
+
     pub fn list_collections(&self) -> Result<Vec<CollectionRecord>, String> {
         self.with_read_conn(|conn| {
             let mut stmt = conn
                 .prepare(
-                    "SELECT c.id, c.name, COUNT(i.id)
+                    "SELECT c.id, c.name, c.color, COUNT(i.id)
                      FROM collections c
                      LEFT JOIN items i ON i.collection_id = c.id
-                     GROUP BY c.id, c.name
+                     GROUP BY c.id, c.name, c.color
                      ORDER BY c.name ASC",
                 )
                 .map_err(|e| e.to_string())?;
@@ -1402,7 +1463,8 @@ impl VaultStorage {
                     Ok(CollectionRecord {
                         id: r.get(0)?,
                         name: r.get(1)?,
-                        item_count: r.get(2)?,
+                        color: r.get(2)?,
+                        item_count: r.get(3)?,
                     })
                 })
                 .map_err(|e| e.to_string())?
@@ -2040,7 +2102,7 @@ mod tests {
                 r.get(0)
             })
             .unwrap();
-        assert_eq!(ver, 3);
+        assert_eq!(ver, 4);
 
         // Verify UI-session-scoped bounded read connection toggles cleanly without leaking at idle
         assert!(!storage.is_ui_session_active());

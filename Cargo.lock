@@ -775,6 +775,7 @@ dependencies = [
  "clipvault-core",
  "clipvault-ipc",
  "image",
+ "serde_json",
  "slint",
  "slint-build",
  "windows",

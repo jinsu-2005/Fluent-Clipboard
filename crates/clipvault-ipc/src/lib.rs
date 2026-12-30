@@ -73,6 +73,7 @@ pub struct BootstrapState {
     pub sidebar_expanded: bool,
     pub inspector_visible: bool,
     pub grid_mode: bool,
+    pub language: String,
     pub last_clipboard_seq: u32,
     pub total_items: usize,
     pub collections: Vec<CollectionRecord>,
@@ -127,6 +128,13 @@ pub enum IpcRequest {
     CreateCollection {
         name: String,
     },
+    RenameCollection {
+        collection_id: i64,
+        name: String,
+    },
+    DeleteCollection {
+        collection_id: i64,
+    },
     AssignCollection {
         item_id: i64,
         collection_id: Option<i64>,
@@ -146,6 +154,9 @@ pub enum IpcRequest {
     },
     UpdateTheme {
         dark_theme: bool,
+    },
+    UpdateLanguage {
+        language: String,
     },
     UpdateShortcut {
         shortcut_spec: String,
@@ -199,6 +210,7 @@ pub enum IpcResponse {
         last_clipboard_seq: u32,
         paused: bool,
         dark_theme: bool,
+        language: String,
     },
     Bootstrap(Box<BootstrapState>),
     ItemsPage {
