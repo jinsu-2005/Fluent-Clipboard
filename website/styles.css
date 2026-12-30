@@ -17,10 +17,12 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
+  overflow-x: clip;
   font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   background: radial-gradient(1000px 560px at 14% -8%, rgba(14, 165, 233, 0.14), transparent 65%),
               radial-gradient(880px 500px at 90% 8%, rgba(99, 102, 241, 0.11), transparent 60%),
@@ -40,12 +42,14 @@ a {
   margin: 0 auto;
 }
 
+/* Header & Navigation */
 header {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
   backdrop-filter: blur(12px);
-  background: rgba(9, 13, 22, 0.86);
+  -webkit-backdrop-filter: blur(12px);
+  background: rgba(9, 13, 22, 0.88);
   border-bottom: 1px solid var(--border);
 }
 
@@ -55,29 +59,32 @@ header {
   justify-content: space-between;
   gap: 1rem;
   min-height: 62px;
+  position: relative;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.6rem;
   font-weight: 700;
-  font-size: 1.04rem;
+  font-size: 1.03rem;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .brand img {
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 1.25rem;
+  gap: 1.3rem;
   color: var(--muted);
-  font-size: 0.92rem;
+  font-size: 0.93rem;
 }
 
 .nav-links a:hover,
@@ -85,13 +92,109 @@ header {
   color: var(--text);
 }
 
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.nav-dl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0 0.95rem;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.nav-dl:hover {
+  background: #0284c7;
+  transform: translateY(-1px);
+}
+
+.nav-dl svg,
+.btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+/* Pure-CSS Mobile Menu (zero JS required) */
+.mobile-menu {
+  display: none;
+}
+
+.mobile-menu summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.mobile-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.mobile-menu summary svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mobile-drawer {
+  position: absolute;
+  left: -1rem;
+  right: -1rem;
+  top: 100%;
+  background: rgba(11, 16, 28, 0.98);
+  border-bottom: 1px solid var(--border);
+  padding: 0.75rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+.mobile-drawer a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 0.98rem;
+  font-weight: 500;
+}
+
+.mobile-drawer a:hover,
+.mobile-drawer a[aria-current="page"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Buttons & Badges */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
   min-height: 48px;
-  padding: 0 1.3rem;
+  padding: 0 1.25rem;
   border-radius: 10px;
   font-weight: 600;
   font-size: 0.95rem;
@@ -133,30 +236,32 @@ header {
 .store-badge img {
   height: 48px;
   width: auto;
+  max-width: 100%;
   display: block;
 }
 
+/* Hero & Sections */
 .hero {
-  padding: 4rem 0 2.5rem;
+  padding: 3.8rem 0 2.4rem;
 }
 
 .hero-grid {
   display: grid;
   grid-template-columns: 0.98fr 1.22fr;
-  gap: 2.4rem;
+  gap: 2.3rem;
   align-items: center;
 }
 
 h1 {
   margin: 0 0 0.85rem;
-  font-size: clamp(2.15rem, 4.1vw, 3.25rem);
-  line-height: 1.08;
+  font-size: clamp(2rem, 4.1vw, 3.2rem);
+  line-height: 1.09;
   letter-spacing: -0.025em;
 }
 
 h2 {
   margin: 0 0 0.55rem;
-  font-size: clamp(1.55rem, 2.6vw, 2.1rem);
+  font-size: clamp(1.45rem, 2.6vw, 2.05rem);
   letter-spacing: -0.02em;
 }
 
@@ -168,8 +273,8 @@ h3 {
 
 .lead {
   color: var(--muted);
-  font-size: 1.08rem;
-  margin: 0 0 1.5rem;
+  font-size: 1.05rem;
+  margin: 0 0 1.45rem;
   max-width: 44ch;
 }
 
@@ -178,13 +283,13 @@ h3 {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-  margin-bottom: 1.35rem;
+  margin-bottom: 1.3rem;
 }
 
 .meta-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.15rem;
+  gap: 0.6rem 1.15rem;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -209,11 +314,11 @@ h3 {
 }
 
 section {
-  padding: 3rem 0;
+  padding: 2.8rem 0;
 }
 
 .section-head {
-  margin-bottom: 1.6rem;
+  margin-bottom: 1.45rem;
 }
 
 .section-head p {
@@ -225,20 +330,20 @@ section {
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.05rem;
+  gap: 1rem;
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.2rem;
+  gap: 1.15rem;
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1.3rem 1.35rem;
+  padding: 1.25rem 1.3rem;
 }
 
 .card p {
@@ -248,18 +353,18 @@ section {
 }
 
 .feature-card {
-  border-top: 2px solid rgba(56, 189, 248, 0.42);
+  border-top: 2px solid rgba(56, 189, 248, 0.45);
 }
 
 .feature-card h3 {
-  font-size: 1.18rem;
+  font-size: 1.14rem;
   font-weight: 700;
   color: var(--text);
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.35rem;
 }
 
 .stat-value {
-  font-size: 2rem;
+  font-size: 1.95rem;
   font-weight: 800;
   color: var(--accent-bright);
   letter-spacing: -0.025em;
@@ -281,6 +386,7 @@ section {
   color: var(--text);
 }
 
+/* Doc / Legal / Support Pages */
 .doc-wrap {
   max-width: 780px;
 }
@@ -289,13 +395,13 @@ section {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1.4rem 1.5rem;
-  margin-bottom: 1rem;
+  padding: 1.35rem 1.45rem;
+  margin-bottom: 0.95rem;
 }
 
 .doc-section h2 {
-  font-size: 1.2rem;
-  margin-bottom: 0.55rem;
+  font-size: 1.18rem;
+  margin-bottom: 0.5rem;
 }
 
 .doc-section p,
@@ -314,11 +420,11 @@ section {
 
 .doc-section ul {
   margin: 0.35rem 0 0;
-  padding-left: 1.25rem;
+  padding-left: 1.2rem;
 }
 
 .doc-section li + li {
-  margin-top: 0.35rem;
+  margin-top: 0.4rem;
 }
 
 .doc-section a {
@@ -327,6 +433,7 @@ section {
   text-underline-offset: 3px;
 }
 
+/* Responsive Table */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -342,6 +449,7 @@ td {
   text-align: left;
   border-bottom: 1px solid var(--border);
   font-size: 0.95rem;
+  vertical-align: top;
 }
 
 th {
@@ -356,14 +464,17 @@ tr:last-child td {
 code {
   font-family: Consolas, "Cascadia Mono", monospace;
   background: rgba(255, 255, 255, 0.08);
-  padding: 0.12rem 0.4rem;
+  padding: 0.12rem 0.38rem;
   border-radius: 6px;
-  font-size: 0.9em;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
+/* Footer */
 footer {
   border-top: 1px solid var(--border);
-  padding: 2.2rem 0 2.8rem;
+  padding: 2rem 0 2.6rem;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -373,14 +484,19 @@ footer {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1.2rem;
-  margin-bottom: 1.25rem;
+  gap: 1rem;
+  margin-bottom: 1.15rem;
 }
 
 .footer-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.15rem;
+  gap: 0.5rem 1.15rem;
+  margin-bottom: 1rem;
+}
+
+.footer-links a {
+  padding: 0.25rem 0;
 }
 
 .footer-links a:hover {
@@ -391,12 +507,13 @@ footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding-top: 1.1rem;
+  gap: 0.55rem 1rem;
+  padding-top: 1rem;
   border-top: 1px solid var(--border);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
+/* Tablet & Below */
 @media (max-width: 920px) {
   .hero-grid,
   .grid-3,
@@ -404,8 +521,172 @@ footer {
     grid-template-columns: 1fr;
   }
 
+  .hero {
+    padding: 2.5rem 0 1.8rem;
+  }
+
+  section {
+    padding: 2.2rem 0;
+  }
+}
+
+/* Mobile Phones */
+@media (max-width: 760px) {
+  .wrap {
+    width: calc(100% - 1.5rem);
+  }
+
+  .nav {
+    min-height: 58px;
+    gap: 0.6rem;
+  }
+
   .nav-links {
-    gap: 0.85rem;
-    font-size: 0.88rem;
+    display: none;
+  }
+
+  .mobile-menu {
+    display: block;
+  }
+
+  .mobile-drawer {
+    left: -0.75rem;
+    right: -0.75rem;
+  }
+
+  .brand {
+    font-size: 0.97rem;
+    gap: 0.5rem;
+  }
+
+  .brand img {
+    width: 25px;
+    height: 25px;
+  }
+
+  .nav-dl {
+    padding: 0 0.8rem;
+    font-size: 0.85rem;
+  }
+
+  .hero {
+    padding: 1.9rem 0 1.5rem;
+  }
+
+  .hero-grid {
+    gap: 1.5rem;
+  }
+
+  h1 {
+    font-size: 1.95rem;
+  }
+
+  .lead {
+    font-size: 0.98rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .cta-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+  }
+
+  .cta-row .btn {
+    width: 100%;
+  }
+
+  .cta-row .store-badge {
+    justify-content: center;
+  }
+
+  .meta-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+
+  .meta-strip span {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.86rem;
+    text-align: center;
+  }
+
+  section {
+    padding: 1.9rem 0;
+  }
+
+  .card,
+  .doc-section {
+    padding: 1.1rem 1.15rem;
+  }
+
+  /* Stack download table cleanly as cards on phones */
+  table,
+  thead,
+  tbody,
+  tr,
+  td {
+    display: block;
+    width: 100%;
+  }
+
+  thead {
+    display: none;
+  }
+
+  table {
+    background: transparent;
+    border: none;
+    overflow: visible;
+  }
+
+  tr {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.85rem 1rem;
+    margin-bottom: 0.75rem;
+  }
+
+  td {
+    padding: 0.3rem 0;
+    border-bottom: none;
+  }
+
+  td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent-bright);
+    margin-bottom: 0.15rem;
+  }
+
+  .footer-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .footer-bottom {
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+}
+
+/* Very small screens (<= 380px): compact download icon label */
+@media (max-width: 380px) {
+  .nav-dl .dl-label {
+    display: none;
+  }
+
+  .nav-dl {
+    width: 40px;
+    padding: 0;
   }
 }
