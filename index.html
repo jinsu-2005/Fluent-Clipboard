@@ -19,10 +19,36 @@
         <a href="#features">Features</a>
         <a href="#widget">Widget</a>
         <a href="#demo">Demo</a>
-        <a href="download.html">Download</a>
         <a href="support.html">Support</a>
         <a href="https://github.com/jinsu-2005/Fluent-Clipboard" target="_blank" rel="noopener">GitHub</a>
       </nav>
+      <div class="nav-actions">
+        <a class="nav-dl" href="download.html" aria-label="Download Fluent Clipboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M5 20h14" />
+          </svg>
+          <span class="dl-label">Download</span>
+        </a>
+        <details class="mobile-menu">
+          <summary aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </summary>
+          <nav class="mobile-drawer" aria-label="Mobile navigation">
+            <a href="#features">Features</a>
+            <a href="#widget">Widget</a>
+            <a href="#demo">Demo</a>
+            <a href="download.html">Download</a>
+            <a href="privacy.html">Privacy Policy</a>
+            <a href="terms.html">Terms &amp; License</a>
+            <a href="support.html">Support</a>
+            <a href="https://github.com/jinsu-2005/Fluent-Clipboard" target="_blank" rel="noopener">GitHub</a>
+          </nav>
+        </details>
+      </div>
     </div>
   </header>
 
@@ -36,7 +62,12 @@
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe">
-              Download (.exe)
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 20h14" />
+              </svg>
+              <span>Download (.exe)</span>
             </a>
             <a class="store-badge" href="download.html" title="Microsoft Store — Launching Soon">
               <img src="assets/ms-store-launching-soon.svg" alt="Microsoft Store — Launching Soon" />
@@ -108,7 +139,7 @@
           <p>Live Windows 11 walkthrough.</p>
         </div>
         <div class="frame">
-          <video controls preload="metadata" poster="assets/demo-poster.png">
+          <video controls playsinline preload="metadata" poster="assets/demo-poster.png">
             <source src="assets/fluent-clipboard-demo.mp4" type="video/mp4" />
             Your browser does not support HTML5 video.
           </video>
