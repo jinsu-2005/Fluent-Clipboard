@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Fluent Clipboard — Lightweight Windows 11 Clipboard Manager</title>
-  <meta name="description" content="Ultra-lightweight, local-first clipboard manager for Windows 11. Press Alt+V for an instant Quick-Paste Widget using ~1 MB RAM and 0% idle CPU." />
+  <title>Fluent Clipboard — Fast Local Clipboard for Windows 11</title>
+  <meta name="description" content="Press Alt+V to paste anything you copied. Survives restarts, uses ~1 MB RAM and 0% idle CPU. Free and open source for Windows 11." />
   <link rel="icon" href="assets/fluent-clipboard.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,10 +16,11 @@
         <span>Fluent Clipboard</span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
+        <a href="#features">Features</a>
         <a href="#widget">Widget</a>
         <a href="#demo">Demo</a>
-        <a href="#performance">Performance</a>
         <a href="download.html">Download</a>
+        <a href="support.html">Support</a>
         <a href="https://github.com/jinsu-2005/Fluent-Clipboard" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
@@ -29,27 +30,61 @@
     <section class="hero">
       <div class="wrap hero-grid">
         <div>
-          <span class="kicker">Windows 11 · Native Rust · GPL-3.0</span>
-          <h1>Press <code>Alt + V</code>. Paste Anything You Ever Copied.</h1>
+          <h1>Press <code>Alt + V</code>. Paste anything you copied.</h1>
           <p class="lead">
-            A fast, local-first Quick-Paste Widget that remembers text, links, screenshots, image files, videos, and multi-file selections across restarts — while staying invisible at ~1 MB RAM and 0% idle CPU.
+            A fast, local clipboard widget for Windows 11. Keeps text, images, videos, and files across restarts — at ~1 MB RAM and 0% idle CPU.
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe">
-              Download Installer (.exe)
+              Download (.exe)
             </a>
-            <a class="btn" href="#demo">Watch Demo</a>
-            <a class="btn" href="download.html">All Downloads</a>
+            <a class="store-badge" href="download.html" title="Microsoft Store — Launching Soon">
+              <img src="assets/ms-store-launching-soon.svg" alt="Microsoft Store — Launching Soon" />
+            </a>
           </div>
           <div class="meta-strip">
-            <span><strong>~1 MB</strong> background RAM</span>
+            <span><strong>~1 MB</strong> RAM</span>
             <span><strong>0%</strong> idle CPU</span>
-            <span><strong>&lt; 2 ms</strong> search (10,000 clips)</span>
-            <span><strong>100%</strong> offline &amp; private</span>
+            <span><strong>&lt; 2 ms</strong> search</span>
+            <span><strong>100%</strong> offline</span>
           </div>
         </div>
         <div class="frame">
-          <img src="assets/hero-showcase.png" alt="Fluent Clipboard Alt + V Quick-Paste Widget in front of the full library" />
+          <img src="assets/hero-showcase.png" alt="Fluent Clipboard Alt + V Quick-Paste Widget" />
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Key Highlights</h2>
+        </div>
+        <div class="grid-3">
+          <div class="card feature-card">
+            <h3><code>Alt + V</code> Quick Widget</h3>
+            <p>Opens right by your cursor. Hit Enter to paste.</p>
+          </div>
+          <div class="card feature-card">
+            <h3>Survives Restarts</h3>
+            <p>Never lose copied text, images, videos, or files on reboot.</p>
+          </div>
+          <div class="card feature-card">
+            <h3>~1 MB RAM · 0% CPU</h3>
+            <p>Native Rust. Frees all UI memory when closed.</p>
+          </div>
+          <div class="card feature-card">
+            <h3>Real Media Previews</h3>
+            <p>Thumbnails for screenshots, image files, and copied videos.</p>
+          </div>
+          <div class="card feature-card">
+            <h3>Sub-2 ms Search</h3>
+            <p>Filter 10,000+ saved clips as you type.</p>
+          </div>
+          <div class="card feature-card">
+            <h3>Private by Default</h3>
+            <p>No cloud or tracking. Skips password managers. Optional DPAPI lock.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -57,11 +92,11 @@
     <section id="widget">
       <div class="wrap">
         <div class="section-head">
-          <h2>Built Around the Quick-Paste Widget</h2>
-          <p>Summon it near your cursor with <code>Alt + V</code>, filter by Videos, Images, Files, or Pinned, press Enter to paste, and let Windows reclaim 100% of UI memory the moment it closes.</p>
+          <h2>Built around the widget</h2>
+          <p>Filter Images, Videos, Files, or Pinned clips — in Obsidian Dark or Crisp Light.</p>
         </div>
         <div class="frame">
-          <img src="assets/widget.png" alt="Fluent Clipboard Quick-Paste Widget showing Videos, Images, and Crisp Light Mode" />
+          <img src="assets/widget.png" alt="Fluent Clipboard Quick-Paste Widget in Dark and Light themes" />
         </div>
       </div>
     </section>
@@ -69,8 +104,8 @@
     <section id="demo">
       <div class="wrap">
         <div class="section-head">
-          <h2>See Fluent Clipboard in Action</h2>
-          <p>Live desktop capture on Windows 11 showing instant widget access, media thumbnails, and dark/light themes.</p>
+          <h2>See it in action</h2>
+          <p>Live Windows 11 walkthrough.</p>
         </div>
         <div class="frame">
           <video controls preload="metadata" poster="assets/demo-poster.png">
@@ -84,24 +119,23 @@
     <section id="performance">
       <div class="wrap">
         <div class="section-head">
-          <h2>Measured Resource Budget</h2>
-          <p>Two-process native architecture: a pure-Win32 listener daemon with zero GUI dependencies linked, plus an on-demand Slint UI.</p>
+          <h2>Measured on Windows 11</h2>
         </div>
         <div class="grid-3">
           <div class="card">
-            <div class="stat-value">~0.84–1.24 MiB</div>
+            <div class="stat-value">~1 MiB</div>
             <h3>Background RAM</h3>
-            <p>Measured with 10,000 entries populated and zero WebView or Electron overhead.</p>
+            <p>0.84–1.24 MiB with 10,000 clips saved.</p>
           </div>
           <div class="card">
             <div class="stat-value">0.00%</div>
-            <h3>Idle CPU Usage</h3>
-            <p>Event-driven <code>AddClipboardFormatListener</code> sleeps without polling loops.</p>
+            <h3>Idle CPU</h3>
+            <p>Event-driven Win32 listener. No polling.</p>
           </div>
           <div class="card">
             <div class="stat-value">0.80 ms</div>
-            <h3>10,000-Clip Search</h3>
-            <p>SQLite WAL + FTS5 full-text index across Unicode, Indic scripts, filenames, and URLs.</p>
+            <h3>Search Speed</h3>
+            <p>Median query across 10,000 clips.</p>
           </div>
         </div>
       </div>
@@ -110,20 +144,19 @@
     <section>
       <div class="wrap">
         <div class="section-head">
-          <h2>Optional Full Library &amp; Controls</h2>
-          <p>Expand the widget whenever you want a multi-column grid, collections, preview inspector, or granular privacy settings.</p>
+          <h2>Full library when you want more room</h2>
         </div>
         <div class="grid-2">
           <div class="frame shot-card">
             <figure>
               <img src="assets/library.png" alt="Obsidian Dark Library and Preview Inspector" />
-              <figcaption><strong>Obsidian Dark Library</strong> — Grid, filters, and inspector.</figcaption>
+              <figcaption><strong>Obsidian Dark</strong> — Grid and preview inspector.</figcaption>
             </figure>
           </div>
           <div class="frame shot-card">
             <figure>
-              <img src="assets/library-light.png" alt="Crisp Light Mode with Video Preview Inspector" />
-              <figcaption><strong>Crisp Light Mode</strong> — Syncs with Windows theme, plus snapshots.</figcaption>
+              <img src="assets/library-light.png" alt="Crisp Light Mode with Video Preview" />
+              <figcaption><strong>Crisp Light</strong> — Matches Windows theme automatically.</figcaption>
             </figure>
           </div>
         </div>
@@ -132,13 +165,29 @@
   </main>
 
   <footer>
-    <div class="wrap footer-row">
-      <span>Fluent Clipboard · GNU GPL v3.0 · 100% Local Windows 11 App</span>
-      <span>
-        <a href="download.html">Download</a> ·
-        <a href="https://github.com/jinsu-2005/Fluent-Clipboard" target="_blank" rel="noopener">Source Code</a> ·
-        <a href="https://github.com/jinsu-2005/Fluent-Clipboard/issues" target="_blank" rel="noopener">Report Issue</a>
-      </span>
+    <div class="wrap">
+      <div class="footer-top">
+        <a class="brand" href="./">
+          <img src="assets/fluent-clipboard.svg" alt="Fluent Clipboard icon" />
+          <span>Fluent Clipboard</span>
+        </a>
+        <a class="store-badge" href="download.html" title="Microsoft Store — Launching Soon">
+          <img src="assets/ms-store-launching-soon.svg" alt="Microsoft Store — Launching Soon" />
+        </a>
+      </div>
+      <div class="footer-links">
+        <a href="download.html">Download</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms &amp; License</a>
+        <a href="support.html">Support</a>
+        <a href="https://github.com/jinsu-2005/Fluent-Clipboard/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        <a href="https://github.com/jinsu-2005/Fluent-Clipboard/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/jinsu-2005/Fluent-Clipboard" target="_blank" rel="noopener">GitHub</a>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 Jinsu J. All rights reserved.</span>
+        <span>Free &amp; open source under GNU GPL v3.0 · Windows 11 (x64)</span>
+      </div>
     </div>
   </footer>
 </body>
