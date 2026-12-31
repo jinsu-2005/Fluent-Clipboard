@@ -942,7 +942,12 @@ mod tests {
         let _preserve = LiveClipboardPreserveGuard::snapshot();
         let mut tracker = CaptureTracker::default();
         let mut policy = PrivacyConfig::default();
+        assert!(
+            policy.monitoring_enabled,
+            "Clipboard monitoring must be enabled by default on first launch"
+        );
 
+        policy.monitoring_enabled = false;
         assert!(matches!(
             capture_from_system_clipboard(None, &mut tracker, &policy),
             CaptureOutcome::ConsentRequired

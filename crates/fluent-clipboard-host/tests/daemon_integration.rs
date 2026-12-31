@@ -126,13 +126,37 @@ fn host_daemon_captures_live_clipboard_events_and_serves_fts5_ipc() {
         .arg(&pipe)
         .arg("--no-tray")
         .arg("--no-hotkey")
-        .arg("--accept-privacy-for-bench")
         .arg("--test-allow-os-excluded")
         .spawn()
         .expect("spawn fluent-clipboard daemon");
 
     let pong = call_ipc(&pipe, &IpcRequest::Ping, Duration::from_secs(5)).expect("IPC Ping");
     assert!(matches!(pong, IpcResponse::Pong));
+
+    let boot = call_ipc(
+        &pipe,
+        &IpcRequest::GetBootstrapState,
+        Duration::from_secs(2),
+    )
+    .expect("GetBootstrapState on fresh vault");
+    match boot {
+        IpcResponse::Bootstrap(b) => {
+            if !b.monitoring_enabled || b.paused {
+                let _ = call_ipc(&pipe, &IpcRequest::ShutdownDaemon, Duration::from_secs(2));
+                let _ = child.wait();
+                let _ = std::fs::remove_dir_all(&vault_dir);
+                panic!(
+                    "Fresh launch must enable monitoring by default without a consent prompt (monitoring_enabled={}, paused={})",
+                    b.monitoring_enabled, b.paused
+                );
+            }
+        }
+        other => {
+            let _ = call_ipc(&pipe, &IpcRequest::ShutdownDaemon, Duration::from_secs(2));
+            let _ = child.wait();
+            panic!("Expected Bootstrap, got {other:?}");
+        }
+    }
 
     std::thread::sleep(Duration::from_millis(120));
 

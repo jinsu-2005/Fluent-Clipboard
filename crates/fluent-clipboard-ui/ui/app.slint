@@ -2484,7 +2484,6 @@ export component WidgetWindow inherits Window {
     callback open_settings();
     callback toggle_pause_requested();
     callback toggle_theme_requested();
-    callback accept_privacy_consent(bool);
     callback dismiss_requested();
 
     init => {
@@ -2925,59 +2924,6 @@ export component WidgetWindow inherits Window {
                 create_and_assign(id, name) => { root.create_and_assign_collection(id, name); }
                 close => { root.col_pop_open = false; }
             }
-
-            // Compact First-Run Privacy Prompt
-            if !root.monitoring_enabled : Rectangle {
-                width: 100%;
-                height: 100%;
-                background: #000000b0;
-                TouchArea {}
-
-                Rectangle {
-                    width: 312px;
-                    height: 196px;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: 11px;
-                    border-width: 1px;
-                    border-color: root.border_col;
-                    background: root.bg_win;
-
-                    VerticalLayout {
-                        padding: 16px;
-                        spacing: 10px;
-
-                        Text {
-                            text: @tr("Enable clipboard history?");
-                            color: root.fg_primary;
-                            font-size: 14.5px;
-                            font-weight: 700;
-                        }
-                        Text {
-                            text: @tr("• Stored locally on this PC only.\n• Password managers are skipped.\n• Clear history anytime.");
-                            color: root.fg_secondary;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                            vertical-stretch: 1;
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: end;
-                            InspectorActionButton {
-                                label: @tr("Not now");
-                                dark: root.dark_theme;
-                                clicked => { root.accept_privacy_consent(false); }
-                            }
-                            InspectorActionButton {
-                                label: @tr("Enable");
-                                primary: true;
-                                dark: root.dark_theme;
-                                clicked => { root.accept_privacy_consent(true); }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -3012,7 +2958,6 @@ export component MainWindow inherits Window {
     in-out property <bool> user_sidebar_expanded: true;
     in-out property <bool> inspector_visible: false;
     in-out property <bool> grid_mode: true;
-    in-out property <bool> show_consent_modal: false;
 
     property <bool> narrow_mode: root.width < 920px;
     property <bool> narrow_drawer_open: false;
@@ -3185,7 +3130,6 @@ export component MainWindow inherits Window {
     callback clear_unpinned_requested();
     callback check_updates_requested();
     callback open_external_url(string);
-    callback accept_privacy_consent(bool);
     callback minimize_window_requested();
     callback toggle_maximize_requested();
     callback dismiss_requested();
@@ -3304,7 +3248,7 @@ export component MainWindow inherits Window {
                 lib_search.focus();
                 return accept;
             }
-            if (root.active_view == "library" && !root.adding_collection && root.renaming_collection_id < 0 && !root.show_consent_modal) {
+            if (root.active_view == "library" && !root.adding_collection && root.renaming_collection_id < 0) {
                 if (event.text == Key.DownArrow) {
                     root.navigate_delta(root.grid_mode ? root.current_grid_cols : 1);
                     return accept;
@@ -5613,65 +5557,6 @@ export component MainWindow inherits Window {
                                     clicked => {
                                         root.update_shortcut_requested(root.recorder_last_combo);
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Compact First-Run Privacy Prompt
-            if root.show_consent_modal : Rectangle {
-                width: 100%;
-                height: 100%;
-                background: #000000b0;
-                TouchArea {}
-
-                Rectangle {
-                    width: 368px;
-                    height: 204px;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: 12px;
-                    border-width: 1px;
-                    border-color: root.border_col;
-                    background: root.bg_surface;
-
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 12px;
-
-                        Text {
-                            text: @tr("Enable clipboard history?");
-                            color: root.fg_primary;
-                            font-size: 16px;
-                            font-weight: 700;
-                        }
-                        Text {
-                            text: @tr("• Stored locally on this PC only.\n• Password managers are skipped automatically.\n• Clear history anytime from Settings or tray.");
-                            color: root.fg_secondary;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                            vertical-stretch: 1;
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: end;
-                            InspectorActionButton {
-                                label: @tr("Not now");
-                                dark: root.dark_theme;
-                                clicked => {
-                                    root.show_consent_modal = false;
-                                    root.accept_privacy_consent(false);
-                                }
-                            }
-                            InspectorActionButton {
-                                label: @tr("Enable");
-                                primary: true;
-                                dark: root.dark_theme;
-                                clicked => {
-                                    root.show_consent_modal = false;
-                                    root.accept_privacy_consent(true);
                                 }
                             }
                         }

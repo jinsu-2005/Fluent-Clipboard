@@ -1773,10 +1773,12 @@ fn main() {
     };
 
     let mut privacy = storage.load_privacy_config().unwrap_or_default();
-    if opts.accept_privacy_for_bench && !privacy.monitoring_enabled {
+    if !privacy.monitoring_enabled {
+        // Default ON with zero first-run popup (migrate any prior v1.0.0 opt-in disabled state; Pause remains independent)
         privacy.monitoring_enabled = true;
         let _ = storage.save_privacy_config(&privacy);
     }
+    let _ = opts.accept_privacy_for_bench;
 
     let theme_mode = match storage.load_setting("theme_mode").ok().flatten() {
         Some(v) => ThemeMode::parse(&v),

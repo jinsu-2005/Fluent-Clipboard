@@ -2091,19 +2091,6 @@ fn run_widget_mode(cli: CliArgs) {
         });
     }
 
-    {
-        let weak = win.as_weak();
-        let ctrl = Rc::clone(&ctrl);
-        win.on_accept_privacy_consent(move |enable| {
-            if let Some(w) = weak.upgrade() {
-                w.set_monitoring_enabled(enable);
-                ctrl.borrow().ipc_tx.send(IpcRequest::AcceptPrivacyConsent {
-                    enable_monitoring: enable,
-                });
-            }
-        });
-    }
-
     win.on_dismiss_requested(|| {
         let _ = slint::quit_event_loop();
     });
@@ -2250,7 +2237,6 @@ fn apply_bootstrap_to_main(
     win.set_widget_position(SharedString::from(b.widget_position.as_str()));
     win.set_history_limit(b.retention.max_unpinned_items as i32);
     win.set_auto_expire_days(b.retention.auto_expire_days.unwrap_or(0) as i32);
-    win.set_show_consent_modal(!b.monitoring_enabled);
     win.set_user_sidebar_expanded(b.sidebar_expanded);
     win.set_inspector_visible(b.inspector_visible);
     win.set_grid_mode(b.grid_mode);
@@ -3535,32 +3521,6 @@ fn run_main_window_mode(cli: CliArgs) {
     win.on_open_external_url(|url| {
         shell_open_url(url.as_str());
     });
-
-    {
-        let weak = win.as_weak();
-        let ctrl = Rc::clone(&ctrl);
-        let cols_ref = Rc::clone(&collections_cache);
-        win.on_accept_privacy_consent(move |enable| {
-            if let Some(w) = weak.upgrade() {
-                let pipe = ctrl.borrow().pipe.clone();
-                let _ = call_ipc(
-                    &pipe,
-                    &IpcRequest::AcceptPrivacyConsent {
-                        enable_monitoring: enable,
-                    },
-                    Duration::from_secs(2),
-                );
-                if let Some(b) = fetch_bootstrap(&pipe) {
-                    apply_bootstrap_to_main(
-                        &w,
-                        &b,
-                        &mut ctrl.borrow_mut(),
-                        &mut cols_ref.borrow_mut(),
-                    );
-                }
-            }
-        });
-    }
 
     {
         let ctrl = Rc::clone(&ctrl);

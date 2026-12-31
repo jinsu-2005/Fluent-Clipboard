@@ -137,7 +137,7 @@ pub struct PrivacyConfig {
 impl Default for PrivacyConfig {
     fn default() -> Self {
         Self {
-            monitoring_enabled: false, // Explicit user opt-in required per Section 12
+            monitoring_enabled: true, // Enabled by default on first launch; Pause/Clear available in tray & Settings
             paused: false,
             respect_os_exclude_signals: true,
             strict_cloud_signal_exclusion: false,
