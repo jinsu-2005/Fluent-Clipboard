@@ -535,6 +535,15 @@ footer {
   font-size: 0.85rem;
 }
 
+.footer-bottom a {
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
+.footer-bottom a:hover {
+  text-decoration: underline;
+}
+
 /* Tablet & Below */
 @media (max-width: 920px) {
   .hero-grid,
