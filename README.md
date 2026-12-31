@@ -24,12 +24,12 @@ Remembers everything you copy — text, links, images, files, audio, and videos 
 </p>
 
 <p align="center">
-  <a href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe">
-    <img src="https://img.shields.io/badge/Download_Installer-Windows_11_(.exe)-0ea5e9?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Windows Installer" height="44" />
+  <a href="https://apps.microsoft.com/detail/9P154ZW7DLCV">
+    <img src="assets/ms-store-badge.svg" alt="Get it from Microsoft Store" height="44" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://jinsu-2005.github.io/Fluent-Clipboard/download.html">
-    <img src="assets/ms-store-launching-soon.svg" alt="Microsoft Store — Launching Soon" height="44" />
+  <a href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe">
+    <img src="https://img.shields.io/badge/Download_Installer-Windows_11_(.exe)-0ea5e9?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Windows Installer" height="44" />
   </a>
 </p>
 
@@ -170,9 +170,9 @@ Fluent Clipboard splits into two tiny native Rust binaries:
 
 | Channel | Package | Notes |
 |---|---|---|
-| **Windows Installer (Recommended)** | [`FluentClipboard-Setup-1.0.0.exe`](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe) | Non-admin per-user setup for Windows 11 (`x64`) |
+| **Microsoft Store (Recommended)** | [**Get it from Microsoft Store**](https://apps.microsoft.com/detail/9P154ZW7DLCV) | Official Windows 11 Store app with automatic updates |
+| **Windows Installer (.exe)** | [`FluentClipboard-Setup-1.0.0.exe`](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe) | Non-admin per-user setup for Windows 11 (`x64`) |
 | **MSIX Package** | [`FluentClipboard-1.0.0-x64.msix`](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-1.0.0-x64.msix) | Modern Windows app package |
-| **Microsoft Store** | **Launching Soon** | Submission in progress |
 | **All Releases & Checksums** | [GitHub Releases (`v1.0.0`)](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest) | Includes `SHA256SUMS.txt` and release notes |
 
 ---
