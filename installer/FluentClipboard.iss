@@ -1,6 +1,6 @@
 #define MyAppName "Fluent Clipboard"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.0.1"
 #endif
 #ifndef StageDir
   #define StageDir "..\target\release"

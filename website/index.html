@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Fluent Clipboard — Fast Local Clipboard for Windows 11</title>
-  <meta name="description" content="Press Alt+V to paste anything you copied. Survives restarts, uses ~1 MB RAM and 0% idle CPU. Free and open source for Windows 11." />
+  <meta name="description" content="Press Alt+V to paste anything you copied. Survives restarts, uses ~1 MB RAM and 0% idle CPU. Free on Microsoft Store and GitHub." />
   <link rel="icon" href="assets/fluent-clipboard.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -17,8 +17,8 @@
       </a>
       <nav class="nav-links" aria-label="Main navigation">
         <a href="#features">Features</a>
-        <a href="#widget">Widget</a>
         <a href="#demo">Demo</a>
+        <a href="#library">Library</a>
         <a href="support.html">Support</a>
         <a href="https://github.com/jinsu-2005/Fluent-Clipboard" target="_blank" rel="noopener">GitHub</a>
       </nav>
@@ -39,8 +39,8 @@
           </summary>
           <nav class="mobile-drawer" aria-label="Mobile navigation">
             <a href="#features">Features</a>
-            <a href="#widget">Widget</a>
             <a href="#demo">Demo</a>
+            <a href="#library">Library</a>
             <a href="download.html">Download</a>
             <a href="privacy.html">Privacy Policy</a>
             <a href="terms.html">Terms &amp; License</a>
@@ -54,17 +54,17 @@
 
   <main>
     <section class="hero">
-      <div class="wrap">
-        <div class="hero-center">
-          <h1>Your Windows 11 clipboard, upgraded.</h1>
+      <div class="wrap hero-grid">
+        <div>
+          <h1>Press <code>Alt + V</code>. Paste anything you copied.</h1>
           <p class="lead">
-            A fast, local clipboard widget that remembers text, images, videos, and files across restarts — at ~1 MB RAM and 0% idle CPU.
+            A fast, local clipboard widget for Windows 11. Keeps text, images, videos, and files across restarts — at ~1 MB RAM and 0% idle CPU.
           </p>
           <div class="cta-row">
             <a class="store-badge" href="https://apps.microsoft.com/detail/9P154ZW7DLCV" target="_blank" rel="noopener" title="Get it from Microsoft Store">
               <img src="assets/ms-store-badge.svg" alt="Get it from Microsoft Store" />
             </a>
-            <a class="btn btn-primary" href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe">
+            <a class="btn btn-primary" href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.1.exe">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3v12" />
                 <path d="m7 10 5 5 5-5" />
@@ -80,15 +80,16 @@
             <span><strong>100%</strong> offline</span>
           </div>
         </div>
-        <div class="frame hero-media">
-          <img src="assets/hero-showcase.png" alt="Fluent Clipboard — Press Alt + V to Paste Anything" />
-        </div>
+        <button type="button" class="frame zoom-trigger" data-zoom-src="assets/hero-showcase.png" data-zoom-caption="Quick-Paste Widget — Dark &amp; Light Mode" aria-label="Zoom Quick-Paste Widget screenshot">
+          <img src="assets/hero-showcase.png" alt="Fluent Clipboard Quick-Paste Widget in Dark and Light modes" />
+          <span class="zoom-chip" aria-hidden="true">Zoom</span>
+        </button>
       </div>
     </section>
 
     <section id="features">
       <div class="wrap">
-        <div class="section-head">
+        <div class="section-head compact-head">
           <h2>Key Highlights</h2>
         </div>
         <div class="grid-3">
@@ -117,83 +118,89 @@
             <p>No cloud or tracking. Skips password managers. Optional DPAPI lock.</p>
           </div>
         </div>
-      </div>
-    </section>
 
-    <section id="widget">
-      <div class="wrap">
-        <div class="section-head">
-          <h2>Built around the widget</h2>
-          <p>Filter Images, Videos, Files, or Pinned clips — in Obsidian Dark or Crisp Light.</p>
-        </div>
-        <div class="frame">
-          <img src="assets/widget.png" alt="Fluent Clipboard Quick-Paste Widget in Dark and Light themes" />
+        <div class="stats-bar" aria-label="Measured Windows 11 performance">
+          <div class="stat-pill">
+            <span class="stat-num">~1 MiB</span>
+            <span class="stat-lbl">Background RAM (10k clips)</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-num">0.00%</span>
+            <span class="stat-lbl">Idle CPU (zero polling)</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-num">0.80 ms</span>
+            <span class="stat-lbl">Median 10k-clip search</span>
+          </div>
         </div>
       </div>
     </section>
 
     <section id="demo">
       <div class="wrap">
-        <div class="section-head">
-          <h2>See it in action</h2>
-          <p>Live Windows 11 walkthrough.</p>
+        <div class="section-head compact-head">
+          <h2>See the widget in action</h2>
+          <p>Live Windows 11 walkthrough and Quick-Paste Widget views. Click any screenshot to zoom.</p>
         </div>
-        <div class="frame">
-          <video controls playsinline preload="metadata" poster="assets/demo-poster.png">
-            <source src="assets/fluent-clipboard-demo.mp4" type="video/mp4" />
-            Your browser does not support HTML5 video.
-          </video>
-        </div>
-      </div>
-    </section>
-
-    <section id="performance">
-      <div class="wrap">
-        <div class="section-head">
-          <h2>Measured on Windows 11</h2>
-        </div>
-        <div class="grid-3">
-          <div class="card">
-            <div class="stat-value">~1 MiB</div>
-            <h3>Background RAM</h3>
-            <p>0.84–1.24 MiB with 10,000 clips saved.</p>
-          </div>
-          <div class="card">
-            <div class="stat-value">0.00%</div>
-            <h3>Idle CPU</h3>
-            <p>Event-driven Win32 listener. No polling.</p>
-          </div>
-          <div class="card">
-            <div class="stat-value">0.80 ms</div>
-            <h3>Search Speed</h3>
-            <p>Median query across 10,000 clips.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <div class="wrap">
-        <div class="section-head">
-          <h2>Full library when you want more room</h2>
-        </div>
-        <div class="grid-2">
+        <div class="grid-2 media-pair">
           <div class="frame shot-card">
             <figure>
-              <img src="assets/library.png" alt="Obsidian Dark Library and Preview Inspector" />
-              <figcaption><strong>Obsidian Dark</strong> — Grid and preview inspector.</figcaption>
+              <div class="media-box">
+                <video controls playsinline preload="metadata" poster="assets/demo-poster.png">
+                  <source src="assets/fluent-clipboard-demo.mp4" type="video/mp4" />
+                  Your browser does not support HTML5 video.
+                </video>
+              </div>
+              <figcaption><strong>Live Demo</strong> — Real Windows 11 capture.</figcaption>
             </figure>
           </div>
           <div class="frame shot-card">
             <figure>
-              <img src="assets/library-light.png" alt="Crisp Light Mode with Video Preview" />
-              <figcaption><strong>Crisp Light</strong> — Matches Windows theme automatically.</figcaption>
+              <button type="button" class="media-box zoom-trigger" data-zoom-src="assets/widget.png" data-zoom-caption="Quick-Paste Widget — Videos, Images &amp; Light Mode" aria-label="Zoom Quick-Paste Widget views">
+                <img src="assets/widget.png" alt="Fluent Clipboard Quick-Paste Widget showing Videos, Images, and Light Mode" />
+                <span class="zoom-chip" aria-hidden="true">Zoom</span>
+              </button>
+              <figcaption><strong>Quick-Paste Widget</strong> — Videos, Images &amp; Light Mode.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="library">
+      <div class="wrap">
+        <div class="section-head compact-head">
+          <h2>Full library when you want more room</h2>
+        </div>
+        <div class="grid-2 media-pair">
+          <div class="frame shot-card">
+            <figure>
+              <button type="button" class="media-box zoom-trigger" data-zoom-src="assets/library.png" data-zoom-caption="Obsidian Dark — Quick-Paste Widget &amp; Full Visual Library" aria-label="Zoom Obsidian Dark Library screenshot">
+                <img src="assets/library.png" alt="Obsidian Dark Quick-Paste Widget and Full Visual Library" />
+                <span class="zoom-chip" aria-hidden="true">Zoom</span>
+              </button>
+              <figcaption><strong>Obsidian Dark</strong> — Widget, grid, and preview inspector.</figcaption>
+            </figure>
+          </div>
+          <div class="frame shot-card">
+            <figure>
+              <button type="button" class="media-box zoom-trigger" data-zoom-src="assets/library-light.png" data-zoom-caption="Crisp Light — Native Windows 11 Light Experience" aria-label="Zoom Crisp Light Library screenshot">
+                <img src="assets/library-light.png" alt="Crisp Light Quick-Paste Widget and Full Library" />
+                <span class="zoom-chip" aria-hidden="true">Zoom</span>
+              </button>
+              <figcaption><strong>Crisp Light</strong> — Matches your Windows theme automatically.</figcaption>
             </figure>
           </div>
         </div>
       </div>
     </section>
   </main>
+
+  <dialog id="lightbox" class="lightbox" aria-label="Zoomed screenshot preview">
+    <button type="button" class="lightbox-close" aria-label="Close zoomed image">&times;</button>
+    <img id="lightbox-img" src="" alt="" />
+    <p id="lightbox-cap" class="lightbox-cap"></p>
+  </dialog>
 
   <footer>
     <div class="wrap">
@@ -222,6 +229,37 @@
       </div>
     </div>
   </footer>
-  <script>(function(){var y=new Date().getFullYear();if(y>2026){document.querySelectorAll('.js-year').forEach(function(e){e.textContent='2026\u2013'+y;});}})();</script>
+  <script>
+    (function () {
+      var y = new Date().getFullYear();
+      if (y > 2026) {
+        document.querySelectorAll('.js-year').forEach(function (e) {
+          e.textContent = '2026\u2013' + y;
+        });
+      }
+      var dlg = document.getElementById('lightbox');
+      var img = document.getElementById('lightbox-img');
+      var cap = document.getElementById('lightbox-cap');
+      if (!dlg || !img || !cap) return;
+      document.querySelectorAll('.zoom-trigger').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          img.src = btn.getAttribute('data-zoom-src') || '';
+          img.alt = btn.getAttribute('data-zoom-caption') || '';
+          cap.textContent = btn.getAttribute('data-zoom-caption') || '';
+          if (typeof dlg.showModal === 'function') {
+            dlg.showModal();
+          } else {
+            dlg.setAttribute('open', '');
+          }
+        });
+      });
+      dlg.querySelector('.lightbox-close').addEventListener('click', function () {
+        dlg.close();
+      });
+      dlg.addEventListener('click', function (ev) {
+        if (ev.target === dlg) dlg.close();
+      });
+    })();
+  </script>
 </body>
 </html>

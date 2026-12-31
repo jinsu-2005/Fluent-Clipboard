@@ -9,7 +9,7 @@ Remembers everything you copy — text, links, images, files, audio, and videos 
 
 <p align="center">
   <a href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.0.0-0ea5e9?style=for-the-badge" alt="Release v1.0.0" />
+    <img src="https://img.shields.io/badge/Release-v1.0.1-0ea5e9?style=for-the-badge" alt="Release v1.0.1" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0-10b981?style=for-the-badge" alt="GNU GPL v3.0" />
@@ -28,7 +28,7 @@ Remembers everything you copy — text, links, images, files, audio, and videos 
     <img src="assets/ms-store-badge.svg" alt="Get it from Microsoft Store" height="44" />
   </a>
   &nbsp;&nbsp;
-  <a href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe">
+  <a href="https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.1.exe">
     <img src="https://img.shields.io/badge/Download_Installer-Windows_11_(.exe)-0ea5e9?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Windows Installer" height="44" />
   </a>
 </p>
@@ -65,7 +65,7 @@ I built **Fluent Clipboard** to remove that frustration completely — a clipboa
 ## See It in Action
 
 <div align="center">
-  <img src="assets/media/demo-preview.webp" alt="Fluent Clipboard v1.0.0 Live Desktop Walkthrough" width="100%" />
+  <img src="assets/media/demo-preview.webp" alt="Fluent Clipboard Live Desktop Walkthrough" width="100%" />
   <br />
   <sub>
     Live capture from Windows 11 ·
@@ -158,7 +158,7 @@ Fluent Clipboard splits into two tiny native Rust binaries:
       <br /><sub><strong>Clean Settings</strong> — Custom Shortcuts, Behavior &amp; Privacy</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/about.png" alt="About Fluent Clipboard v1.0.0" />
+      <img src="assets/screenshots/about.png" alt="About Fluent Clipboard" />
       <br /><sub><strong>About &amp; Manual Update Check</strong> — Zero Background Network</sub>
     </td>
   </tr>
@@ -171,9 +171,9 @@ Fluent Clipboard splits into two tiny native Rust binaries:
 | Channel | Package | Notes |
 |---|---|---|
 | **Microsoft Store (Recommended)** | [**Get it from Microsoft Store**](https://apps.microsoft.com/detail/9P154ZW7DLCV) | Official Windows 11 Store app with automatic updates |
-| **Windows Installer (.exe)** | [`FluentClipboard-Setup-1.0.0.exe`](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.0.exe) | Non-admin per-user setup for Windows 11 (`x64`) |
-| **MSIX Package** | [`FluentClipboard-1.0.0-x64.msix`](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-1.0.0-x64.msix) | Modern Windows app package |
-| **All Releases & Checksums** | [GitHub Releases (`v1.0.0`)](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest) | Includes `SHA256SUMS.txt` and release notes |
+| **Windows Installer (.exe)** | [`FluentClipboard-Setup-1.0.1.exe`](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-Setup-1.0.1.exe) | Non-admin per-user setup for Windows 11 (`x64`) |
+| **MSIX Package** | [`FluentClipboard-1.0.1-x64.msix`](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest/download/FluentClipboard-1.0.1-x64.msix) | Modern Windows app package |
+| **All Releases & Checksums** | [GitHub Releases (`v1.0.1`)](https://github.com/jinsu-2005/Fluent-Clipboard/releases/latest) | Includes `SHA256SUMS.txt` and release notes |
 
 ---
 

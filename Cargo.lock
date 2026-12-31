@@ -1217,7 +1217,7 @@ checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
 name = "fluent-clipboard-bench"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "fluent-clipboard-core",
  "fluent-clipboard-ipc",
@@ -1230,7 +1230,7 @@ dependencies = [
 
 [[package]]
 name = "fluent-clipboard-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "blake3",
  "image",
@@ -1243,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "fluent-clipboard-host"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "fluent-clipboard-core",
  "fluent-clipboard-ipc",
@@ -1254,7 +1254,7 @@ dependencies = [
 
 [[package]]
 name = "fluent-clipboard-ipc"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "fluent-clipboard-core",
  "serde",
@@ -1264,7 +1264,7 @@ dependencies = [
 
 [[package]]
 name = "fluent-clipboard-ui"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "fluent-clipboard-core",
  "fluent-clipboard-ipc",

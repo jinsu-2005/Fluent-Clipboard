@@ -2,6 +2,14 @@
 
 All notable releases and changes to **Fluent Clipboard** are documented here.
 
+## [1.0.1] - 2026-12-31
+
+### Improvements & Fixes
+- **Instant First-Launch Capture (No Blocking Popup):** Clipboard history now starts recording immediately on first launch without an initial confirmation modal. Pause and Clear remain available anytime in the system tray and Settings, and existing installs that previously clicked "Not now" migrate automatically.
+- **Copied Image Files Categorized Under Images:** Copying image files from File Explorer or OLE virtual files (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`, `.ico`, `.tif`, `.tiff`, `.avif`, `.heic`, `.svg`, plus magic-byte sniffing) now routes directly into **Images** with real thumbnails, dimensions, full-resolution Inspector previews, `CF_HDROP` restoration, and automatic SQLite v5 migration for prior entries.
+- **Fresh Windows Account Startup Fix:** `Start with Windows` now creates `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` via `RegCreateKeyExW` if absent on brand-new Windows accounts.
+- **Microsoft Store Release:** Published on Microsoft Store (`9P154ZW7DLCV`) with updated Partner Center MSIX publisher identity (`1.0.1.0`).
+
 ## [1.0.0] - 2026-12-30
 
 First public release of **Fluent Clipboard** for Windows 11.
