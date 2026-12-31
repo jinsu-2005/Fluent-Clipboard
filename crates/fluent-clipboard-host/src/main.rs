@@ -40,8 +40,8 @@ use windows::Win32::System::LibraryLoader::{
     GetModuleHandleW, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
-    HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ,
+    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
 };
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -186,36 +186,56 @@ fn set_start_with_windows(enabled: bool) -> Result<(), String> {
     // SAFETY: Updates only the current user's HKCU Run key for Fluent Clipboard.
     unsafe {
         let mut hkey = HKEY::default();
-        let open_err = RegOpenKeyExW(
-            HKEY_CURRENT_USER,
-            RUN_SUBKEY,
-            Some(0),
-            KEY_SET_VALUE,
-            &mut hkey,
-        );
-        if open_err != ERROR_SUCCESS {
-            return Err(format!("Failed opening startup registry key: {open_err:?}"));
-        }
-        let res = if enabled {
+        if enabled {
+            let create_err = RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                RUN_SUBKEY,
+                Some(0),
+                PCWSTR::null(),
+                REG_OPTION_NON_VOLATILE,
+                KEY_SET_VALUE,
+                None,
+                &mut hkey,
+                None,
+            );
+            if create_err != ERROR_SUCCESS {
+                return Err(format!(
+                    "Failed opening startup registry key: {create_err:?}"
+                ));
+            }
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             let quoted = format!("\"{}\"", exe.to_string_lossy());
             let wide: Vec<u16> = quoted.encode_utf16().chain(std::iter::once(0)).collect();
             let bytes: &[u8] =
                 std::slice::from_raw_parts(wide.as_ptr().cast::<u8>(), wide.len() * 2);
-            RegSetValueExW(hkey, RUN_VALUE_NAME, Some(0), REG_SZ, Some(bytes))
-        } else {
-            let del = RegDeleteValueW(hkey, RUN_VALUE_NAME);
-            if del.0 == 2 {
-                ERROR_SUCCESS // ERROR_FILE_NOT_FOUND: already absent
+            let res = RegSetValueExW(hkey, RUN_VALUE_NAME, Some(0), REG_SZ, Some(bytes));
+            let _ = RegCloseKey(hkey);
+            if res == ERROR_SUCCESS {
+                Ok(())
             } else {
-                del
+                Err(format!("Failed updating startup registry value: {res:?}"))
             }
-        };
-        let _ = RegCloseKey(hkey);
-        if res == ERROR_SUCCESS {
-            Ok(())
         } else {
-            Err(format!("Failed updating startup registry value: {res:?}"))
+            let open_err = RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                RUN_SUBKEY,
+                Some(0),
+                KEY_SET_VALUE,
+                &mut hkey,
+            );
+            if open_err.0 == 2 {
+                return Ok(()); // ERROR_FILE_NOT_FOUND: Run key does not exist yet
+            }
+            if open_err != ERROR_SUCCESS {
+                return Err(format!("Failed opening startup registry key: {open_err:?}"));
+            }
+            let del = RegDeleteValueW(hkey, RUN_VALUE_NAME);
+            let _ = RegCloseKey(hkey);
+            if del == ERROR_SUCCESS || del.0 == 2 {
+                Ok(())
+            } else {
+                Err(format!("Failed updating startup registry value: {del:?}"))
+            }
         }
     }
 }
